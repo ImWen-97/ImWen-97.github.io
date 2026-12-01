@@ -142,14 +142,14 @@ async function save(){
   if(index>=0)updated[tab][index]=entry;else updated[tab].push(entry);
   const errors=validateData(updated);
   if(errors.length)throw Error(errors.join('\n'));
-  await api('/api/save',updated);data=updated;editing=null;message('已保存至项目 JSON 文件。提交 Git 后才会公开更新。');render();
+  await api('/api/save',updated);data=updated;editing=null;render();message('已保存至项目 JSON 文件。提交 Git 后才会公开更新。');
 }
 async function remove(){
   if(!editing||!confirm('确认删除此条记录？有关联时会阻止删除。'))return;
   const updated=structuredClone(data);
   updated[tab]=updated[tab].filter(x=>x.id!==editing);
   const errors=validateData(updated);if(errors.length)throw Error(errors.join('\n'));
-  await api('/api/save',updated);data=updated;editing=null;message('已删除记录。Markdown 总结文件如有需要请手动处理。');render();
+  await api('/api/save',updated);data=updated;editing=null;render();message('已删除记录。Markdown 总结文件如有需要请手动处理。');
 }
 function openSessionEditor(projectId){
   const project=data.projects.find(p=>p.id===projectId);
@@ -187,7 +187,7 @@ function openSessionEditor(projectId){
       target.paperSessions=mapping;
       const errors=validateData(updated);
       if(errors.length)throw Error(errors.join('\n'));
-      await api('/api/save',updated);data=updated;message('Session 分组已保存至 JSON 文件。');render();
+      await api('/api/save',updated);data=updated;render();message('Session 分组已保存至 JSON 文件。');
     }catch(e){message(e.message,true);}
   };
   $('editor').querySelector('.actions').prepend(button);
