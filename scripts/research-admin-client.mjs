@@ -3,7 +3,7 @@ import {validateData,uniqueTags} from './research-core.mjs';
 const $=id=>document.getElementById(id);
 let data,notes,tab='papers',editing=null;
 const definitions={
-  papers:[['title','标题'],['authors','作者（; 分隔）'],['venue','会议 / 期刊'],['year','年份'],['doi','DOI'],['abstract','摘要','textarea'],['paperUrl','原文链接'],['codeUrl','代码链接']],
+  papers:[['title','英文标题'],['titleZh','中文标题（阅读后手动填写）'],['authors','作者（; 分隔）'],['venue','会议 / 期刊'],['year','年份'],['doi','DOI'],['abstract','摘要','textarea'],['paperUrl','原文链接'],['codeUrl','代码链接']],
   people:[['name','姓名'],['description','备注']],
   projects:[['title','专项名称'],['kind','类别','kind'],['description','描述','textarea'],['deadline','截止日期','date'],['memberIds','成员（多选）','members'],['archived','归档','bool'],['paperSessions','论文 Session（在专项列表中单独编辑）','sessionInfo']],
   records:[['paperId','论文','paper'],['scope','任务类型','scope'],['projectId','所属专项','project'],['personId','负责人','person'],['status','状态','status'],['tags','标签（; 分隔）']],
@@ -12,7 +12,14 @@ const definitions={
 const txt=(s)=>String(s??'');
 const nameOf=(collection,id)=>data[collection].find(x=>x.id===id)?.title||data[collection].find(x=>x.id===id)?.name||id||'';
 const fieldsFor=(type)=>definitions[type];
-function message(s,error=false){$('message').textContent=s;$('message').classList.toggle('error',error)}
+function message(s,error=false){
+  const active=$('editor').open?$('editorMessage'):$('noteEditor').open?$('noteMessage'):$('message');
+  active.textContent=s;
+  if(active===$('message'))active.classList.toggle('error',error);
+  else if(!error) { $('editorMessage').textContent=''; $('noteMessage').textContent=''; $('message').textContent=s; }
+}
+function closeDialogs(){for(const id of ['editor','noteEditor'])if($(id).open)$(id).close();}
+function openDialog(id){closeDialogs();$('editorMessage').textContent='';$('noteMessage').textContent='';$(id).showModal();}
 async function api(path,payload){
   const res=await fetch(path,payload===undefined?undefined:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
   const obj=await res.json();if(!res.ok)throw Error(obj.error||'Request failed');return obj;
@@ -38,15 +45,24 @@ function title(entry,type){
   return type==='papers'?entry.title:type==='people'?entry.name:type==='projects'?entry.title:type==='records'?nameOf('papers',entry.paperId)+' · '+(entry.scope==='daily'?'日常':nameOf('projects',entry.projectId))+' · '+nameOf('people',entry.personId):nameOf('projects',entry.projectId)+' · '+nameOf('people',entry.personId);
 }
 function render(){
-  $('listing').hidden=tab==='backup';$('backup').hidden=tab!=='backup';$('editor').hidden=true;$('noteEditor').hidden=true;
+  $('listing').hidden=tab==='backup';$('backup').hidden=tab!=='backup';closeDialogs();
   document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));
   if(tab==='backup')return;
   $('items').replaceChildren();
-  for(const item of data[tab].filter(x=>title(x,tab).toLowerCase().includes($('filter').value.toLowerCase()))){
+  for(const item of data[tab].filter(x=>{
+    const search=$('filter').value.toLowerCase();
+    return (title(x,tab)+' '+(tab==='papers'?x.titleZh||'':tab==='records'?(data.papers.find(p=>p.id===x.paperId)?.titleZh||'')+' '+(x.scope==='project'?nameOf('projects',x.projectId):''):'')).toLowerCase().includes(search);
+  })){
     const row=document.createElement('div');row.className='item';
     const summary=document.createElement('div');const bold=document.createElement('strong');bold.textContent=title(item,tab);
-    const small=document.createElement('small');small.textContent=item.id+(tab==='records'?' · '+item.status+' · '+(item.tags||[]).join(', '):'');
-    summary.append(bold,small);
+    const paper=tab==='papers'?item:tab==='records'?data.papers.find(p=>p.id===item.paperId):null;
+    summary.append(bold);
+    if(paper?.titleZh){const zh=document.createElement('div');zh.className='item-title-zh';zh.textContent=paper.titleZh;summary.append(zh);}
+    const meta=document.createElement('div');meta.className='item-meta';
+    if(tab==='records')meta.textContent=(item.scope==='project'?nameOf('projects',item.projectId):(paper?.venue||'日常调研'))+' · '+item.status+' · '+(item.tags||[]).join(', ');
+    else if(tab==='papers')meta.textContent=[item.venue,item.year].filter(Boolean).join(' · ');
+    else meta.textContent=item.id;
+    summary.append(meta);
     const actions=document.createElement('div');const edit=document.createElement('button');edit.textContent='编辑';edit.onclick=()=>openEdit(item.id);actions.append(edit);
     if(tab==='records'||tab==='stages'){
       const note=document.createElement('button');note.textContent='Markdown 总结';note.onclick=()=>openNote(item.id,tab==='records'?'record':'stage');actions.append(note);
@@ -95,7 +111,7 @@ function openEdit(id){
     control.dataset.field=key;wrapper.append(caption,control);$('fields').append(wrapper);
   }
   $('remove').hidden=!id;
-  $('editor').hidden=false;$('noteEditor').hidden=true;$('editor').scrollIntoView({behavior:'smooth'});
+  openDialog('editor');
 }
 function saveEntry(){
   const original=editing?data[tab].find(x=>x.id===editing):null;
@@ -155,7 +171,7 @@ function openSessionEditor(projectId){
   const list=document.createElement('datalist');list.id='session-names';
   names.forEach(name=>{const opt=document.createElement('option');opt.value=name;list.append(opt);});
   $('fields').append(list);
-  $('editor').hidden=false;$('remove').hidden=true;$('save').hidden=true;
+  $('remove').hidden=true;$('save').hidden=true;
   const old=$('sessionSave');if(old)old.remove();
   const button=document.createElement('button');button.id='sessionSave';button.textContent='保存 Session 映射';
   button.onclick=async()=>{
@@ -175,20 +191,20 @@ function openSessionEditor(projectId){
     }catch(e){message(e.message,true);}
   };
   $('editor').querySelector('.actions').prepend(button);
-  $('editor').scrollIntoView({behavior:'smooth'});
+  openDialog('editor');
 }
 function openNote(id,type){
-  editing=id;$('noteEditor').hidden=false;$('editor').hidden=true;
+  editing=id;
   $('noteHeading').textContent=(type==='record'?'论文调研总结':type==='stage'?'专项阶段总结':'专项综合总结')+' · '+id;
   $('noteEditor').dataset.kind=type;
   $('noteContent').value=(type==='record'?notes.records:type==='stage'?notes.stages:notes.projects)[id]||'## 核心问题\n\n## 核心洞察\n\n## 解决方法\n\n## 实验结论\n\n## 研究局限\n\n## 研究启发\n\n';
-  $('noteEditor').scrollIntoView({behavior:'smooth'});
+  $('noteFile').value='';openDialog('noteEditor');
 }
 async function saveNote(){
   const type=$('noteEditor').dataset.kind,id=editing,content=$('noteContent').value;
   await api('/api/note',{type,id,content});
   (type==='record'?notes.records:type==='stage'?notes.stages:notes.projects)[id]=content;
-  message('Markdown 总结已写入磁盘文件。');$('noteEditor').hidden=true;
+  $('noteEditor').close();message('Markdown 总结已写入磁盘文件。');
 }
 async function batch(projectId=null){
   if(!data.papers.length){message('请先导入论文。',true);return;}
@@ -208,7 +224,19 @@ async function batch(projectId=null){
 }
 for(const button of document.querySelectorAll('[data-tab]'))button.addEventListener('click',()=>{tab=button.dataset.tab;$('filter').value='';$('sessionSave')?.remove();$('save').hidden=false;render();});
 $('filter').addEventListener('input',render);$('add').onclick=()=>openEdit(null);
-$('cancel').onclick=()=>{$('editor').hidden=true;$('sessionSave')?.remove();$('save').hidden=false};$('closeNote').onclick=()=>{$('noteEditor').hidden=true};
+$('cancel').onclick=()=>{$('editor').close();$('sessionSave')?.remove();$('save').hidden=false};$('closeNote').onclick=()=>{$('noteEditor').close()};
+$('editor').addEventListener('close',()=>{$('sessionSave')?.remove();$('save').hidden=false});
+$('importNoteFile').onclick=async()=>{
+  try{
+    const file=$('noteFile').files[0];if(!file)throw Error('请选择 .md 文件');
+    if(!/\.(md|markdown)$/i.test(file.name))throw Error('只支持 Markdown（.md / .markdown）文件');
+    if(file.size>2_000_000)throw Error('文件不能超过 2 MB');
+    const content=await file.text();
+    if($('noteContent').value.trim() && !confirm('导入将替换编辑器当前内容。尚未保存的修改会丢失，确定继续？'))return;
+    $('noteContent').value=content;
+    $('noteMessage').textContent='已载入 '+file.name+'。点击「保存 Markdown 至文件」后才会写入项目。';
+  }catch(e){$('noteMessage').textContent=e.message;}
+};
 $('save').onclick=()=>save().catch(e=>message(e.message,true));$('remove').onclick=()=>remove().catch(e=>message(e.message,true));
 $('saveNote').onclick=()=>saveNote().catch(e=>message(e.message,true));
 $('bulkDaily').onclick=()=>batch().catch(e=>message(e.message,true));
