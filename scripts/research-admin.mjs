@@ -49,6 +49,7 @@ async function handle(req,res) {
   if(!allowed.includes(req.headers.host||''))return json(res,403,{error:'Local host only'});
   if(req.headers.origin && !['http://127.0.0.1:'+port,'http://localhost:'+port,'http://[::1]:'+port].includes(req.headers.origin))return json(res,403,{error:'Origin denied'});
   if(req.method==='GET' && url.pathname==='/') {res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:"});return res.end(shell);}
+  if(req.method==='GET'&&url.pathname==='/research-core.mjs'){res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store'});return res.end(await readFile(join(root,'scripts/research-core.mjs'),'utf8'));}
   if(req.method==='GET'&&url.pathname==='/admin.js'){res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store'});return res.end(await readFile(join(root,'scripts/research-admin-client.mjs'),'utf8'));}
   if(req.method==='GET'&&url.pathname==='/api/data')return json(res,200,await read());
   if(req.method==='GET'&&url.pathname==='/api/backup')return json(res,200,{data:await read(),exportedAt:new Date().toISOString()});
