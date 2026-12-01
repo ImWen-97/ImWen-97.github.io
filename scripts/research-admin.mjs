@@ -84,8 +84,7 @@ async function handle(req,res) {
     if(!Array.isArray(rows))return json(res,400,{error:'Import must contain an array of papers'});
     const result=importProjectPapers(data,{projectId:input.projectId,rows,defaultPersonId:input.defaultPersonId||''});
     await update(result.data);
-    const {data:ignored,...report}=result;
-    return json(res,200,{ok:true,...report});
+    return json(res,200,{ok:true,addedPapers:result.addedPapers,skippedPapers:result.skippedPapers,assigned:result.assigned,skippedAssignments:result.skippedAssignments,updatedSessions:result.updatedSessions});
   }
   if(url.pathname==='/api/import'){
     const data=await read();
