@@ -91,11 +91,24 @@ async function handle(req,res) {
     const parsed=input.format==='csv'?parseCSV(input.content):input.format==='bib'?parseBibTeX(input.content):input.format==='json'?JSON.parse(input.content):null;
     if(parsed===null) return json(res,400,{error:'Unknown import format'});
     if(input.format==='json'&&!Array.isArray(parsed)) {
-      const errors=validateData(parsed);
-      if(errors.length)return json(res,400,{error:errors.join('; ')});
-      await update(parsed);return json(res,200,{ok:true,imported:'full backup'});
+      // A complete backup restores all metadata; a wrapper with only papers is an import.
+      const isBackup=['papers','people','projects','records','stages'].every(key=>Array.isArray(parsed?.[key]));
+      if(isBackup) {
+        if(input.projectId)return json(res,400,{error:'Full backups cannot be imported into a single project'});
+        const errors=validateData(parsed);
+        if(errors.length)return json(res,400,{error:errors.join('; ')});
+        await update(parsed);return json(res,200,{ok:true,imported:'full backup'});
+      }
     }
-    const incoming=Array.isArray(parsed)?parsed:(Array.isArray(parsed.papers)?parsed.papers:[]);
+    const incoming=Array.isArray(parsed)?parsed:(Array.isArray(parsed?.papers)?parsed.papers:null);
+    if(!incoming)return json(res,400,{error:'Expected a paper array or complete backup'});
+    if(input.projectId) {
+      const result=importProjectPapers(data,{projectId:input.projectId,rows:incoming,defaultPersonId:input.defaultPersonId||''});
+      await update(result.data);
+      return json(res,200,{ok:true,addedPapers:result.addedPapers,skippedPapers:result.skippedPapers,assigned:result.assigned,skippedAssignments:result.skippedAssignments,updatedSessions:result.updatedSessions});
+    }
+    if(incoming.some(row=>row && typeof row.session==='string' && row.session.trim()))
+      return json(res,400,{error:'File contains Session information. Please select a project before importing.'});
     const result=mergePapers(data.papers,incoming);
     await update({...data,papers:result.papers});
     return json(res,200,{ok:true,added:result.added,skipped:result.skipped});

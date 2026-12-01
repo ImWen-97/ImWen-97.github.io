@@ -86,6 +86,37 @@ test('localhost manager persists records, notes, backups and imports, rejecting 
   const loaded=await (await fetch(base+'/api/data')).json();
   assert.equal(loaded.projects[0].paperSessions['paper-a'],'Session 4: Memory');
   assert.equal(loaded.records.filter(r=>r.scope==='project').length,2);
+  // Global batch imports can associate Sessions and assignments with the chosen project.
+  const globalCsv=await post('/api/import',{
+    projectId:'project-a',format:'csv',
+    content:'title,doi,session,personId\nA Verified Test Paper,10.123/example,Session 6: PIM,person-a\nNew Global Paper,10.567/c,Session 7: MoE,person-a\n'
+  });
+  assert.equal(globalCsv.status,200);
+  assert.equal(globalCsv.body.addedPapers,1);
+  assert.equal(globalCsv.body.updatedSessions,2);
+  assert.equal(globalCsv.body.assigned,1); // Existing assignment stays deduplicated.
+  const repeated=await post('/api/import',{
+    projectId:'project-a',format:'json',
+    content:JSON.stringify([{title:'New Global Paper',doi:'10.567/c',session:'Session 7: MoE'}]),
+    defaultPersonId:'person-a'
+  });
+  assert.equal(repeated.status,200);
+  assert.equal(repeated.body.addedPapers,0);
+  assert.equal(repeated.body.assigned,0);
+  const globalBib=await post('/api/import',{
+    projectId:'project-a',format:'bib',
+    content:'@article{fourth, title={Bib Session Paper}, doi={10.456/d}, session={Session 8: Architecture}}'
+  });
+  assert.equal(globalBib.status,200);
+  assert.equal(globalBib.body.updatedSessions,1);
+  const afterGlobal=await (await fetch(base+'/api/data')).json();
+  assert.equal(afterGlobal.projects[0].paperSessions['paper-a'],'Session 6: PIM');
+  assert.equal(afterGlobal.papers.length,4);
+  assert.equal(afterGlobal.records.filter(r=>r.scope==='project').length,4);
+  assert.equal((await post('/api/import',{format:'csv',content:'title,session\nDiscard Me,Session 9\n'})).status,400);
+  assert.equal((await post('/api/import',{projectId:'project-a',format:'json',content:JSON.stringify(afterGlobal)})).status,400);
+  const finalData=await (await fetch(base+'/api/data')).json();
+  assert.deepEqual(finalData,afterGlobal); // Rejected imports never overwrite data.
   const forbidden=await fetch(base+'/api/data',{headers:{Origin:'http://malicious.example'}});
   assert.equal(forbidden.status,403);
 });
