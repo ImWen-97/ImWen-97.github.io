@@ -42,7 +42,7 @@ async function load(){
   render();
 }
 function title(entry,type){
-  return type==='papers'?entry.title:type==='people'?entry.name:type==='projects'?entry.title:type==='records'?nameOf('papers',entry.paperId)+' · '+(entry.scope==='daily'?'日常':nameOf('projects',entry.projectId))+' · '+nameOf('people',entry.personId):nameOf('projects',entry.projectId)+' · '+nameOf('people',entry.personId);
+  return type==='papers'?entry.title:type==='people'?entry.name:type==='projects'?entry.title:type==='records'?nameOf('papers',entry.paperId):nameOf('projects',entry.projectId)+' · '+nameOf('people',entry.personId);
 }
 function render(){
   $('listing').hidden=tab==='backup';$('backup').hidden=tab!=='backup';closeDialogs();
