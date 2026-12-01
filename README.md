@@ -84,3 +84,13 @@ npm run build
 仓库为 `ImWen-97/ImWen-97.github.io`。请在 **Settings → Pages → Build and deployment** 中将 Source 设为 **GitHub Actions**，使用 `.github/workflows/deploy.yml` 自动发布。
 
 改编自 MIT 许可的 [Astro Academia](https://github.com/maiobarbero/astro_academia)，原始许可证保留在 `LICENSE`。
+
+## 文献调研管理
+
+- 公开入口：`/research/`，包含日常调研、专项调研及人员列表。论文基础数据统一存储，任务和人员独立维护调研记录。
+- 本地管理：先运行 `npm ci`，再运行 `npm run research:admin`，浏览器打开 `http://127.0.0.1:4178/`。本地管理工具只绑定 127.0.0.1，不部署至 GitHub Pages。
+- 本地可视化工具维护论文、人员、专项、任务和阶段总结，提供 CSV / JSON / BibTeX 论文导入与导出、完整 JSON 备份、数据校验和专项批量分配。
+- 论文：`src/data/research/papers.json`；人员：`people.json`；专项：`projects.json`；调研任务：`records.json`；阶段总结索引：`stages.json`。
+- 个人调研 Markdown：`src/content/ResearchNotes/<记录ID>.md`；阶段总结 Markdown：`src/content/ResearchStages/<阶段ID>.md`。
+- 执行 `npm run research:validate`、`npm test`、`npm run check`、`npm run build` 检查，之后 `git add . && git commit -m 'Update research data' && git push` 自动发布。
+- **安全限制**：公开仓库内的论文、人员姓名、任务分配和调研总结均公开可读；不要提交私密文件或未公开调研材料。`.research-backups/` 已被 Git 忽略，但仍建议在本地加密备份。管理员不支持远程写入。JSON 恢复会替换当前五份元数据，导入前请另存备份。

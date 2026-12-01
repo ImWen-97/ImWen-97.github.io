@@ -1,0 +1,162 @@
+import {validateData,uniqueTags} from './research-core.mjs';
+// This module is served locally. No external packages and no browser storage.
+const $=id=>document.getElementById(id);
+let data,notes,tab='papers',editing=null;
+const definitions={
+  papers:[['title','标题'],['authors','作者（; 分隔）'],['venue','会议 / 期刊'],['year','年份'],['doi','DOI'],['abstract','摘要','textarea'],['paperUrl','原文链接'],['codeUrl','代码链接']],
+  people:[['name','姓名'],['description','备注']],
+  projects:[['title','专项名称'],['kind','类别','kind'],['description','描述','textarea'],['deadline','截止日期','date'],['memberIds','成员（多选）','members'],['archived','归档','bool']],
+  records:[['paperId','论文','paper'],['scope','任务类型','scope'],['projectId','所属专项','project'],['personId','负责人','person'],['status','状态','status'],['tags','标签（; 分隔）']],
+  stages:[['projectId','所属专项','project'],['personId','负责人','person']]
+};
+const txt=(s)=>String(s??'');
+const nameOf=(collection,id)=>data[collection].find(x=>x.id===id)?.title||data[collection].find(x=>x.id===id)?.name||id||'';
+const fieldsFor=(type)=>definitions[type];
+function message(s,error=false){$('message').textContent=s;$('message').classList.toggle('error',error)}
+async function api(path,payload){
+  const res=await fetch(path,payload===undefined?undefined:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  const obj=await res.json();if(!res.ok)throw Error(obj.error||'Request failed');return obj;
+}
+async function load(){
+  data=await api('/api/data');notes=await api('/api/notes');render();
+}
+function title(entry,type){
+  return type==='papers'?entry.title:type==='people'?entry.name:type==='projects'?entry.title:type==='records'?nameOf('papers',entry.paperId)+' · '+(entry.scope==='daily'?'日常':nameOf('projects',entry.projectId))+' · '+nameOf('people',entry.personId):nameOf('projects',entry.projectId)+' · '+nameOf('people',entry.personId);
+}
+function render(){
+  $('listing').hidden=tab==='backup';$('backup').hidden=tab!=='backup';$('editor').hidden=true;$('noteEditor').hidden=true;
+  document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));
+  if(tab==='backup')return;
+  $('items').replaceChildren();
+  for(const item of data[tab].filter(x=>title(x,tab).toLowerCase().includes($('filter').value.toLowerCase()))){
+    const row=document.createElement('div');row.className='item';
+    const summary=document.createElement('div');const bold=document.createElement('strong');bold.textContent=title(item,tab);
+    const small=document.createElement('small');small.textContent=item.id+(tab==='records'?' · '+item.status+' · '+(item.tags||[]).join(', '):'');
+    summary.append(bold,small);
+    const actions=document.createElement('div');const edit=document.createElement('button');edit.textContent='编辑';edit.onclick=()=>openEdit(item.id);actions.append(edit);
+    if(tab==='records'||tab==='stages'){
+      const note=document.createElement('button');note.textContent='Markdown 总结';note.onclick=()=>openNote(item.id,tab==='records'?'record':'stage');actions.append(note);
+    }
+    if(tab==='projects'){
+      const assign=document.createElement('button');assign.textContent='批量分配';assign.onclick=()=>batch(item.id);actions.append(assign);
+    }
+    row.append(summary,actions);$('items').append(row);
+  }
+}
+function selectOptions(kind){
+  if(kind==='paper')return [['','请选择论文'],...data.papers.map(x=>[x.id,x.title])];
+  if(kind==='person')return [['','未分配'],...data.people.map(x=>[x.id,x.name])];
+  if(kind==='project')return [['','无专项'],...data.projects.map(x=>[x.id,x.title])];
+  if(kind==='scope')return [['daily','日常调研'],['project','专项调研']];
+  if(kind==='kind')return [['conference','会议'],['journal','期刊'],['topic','研究主题']];
+  if(kind==='status')return [['todo','待调研'],['reading','调研中'],['done','已完成']];
+  return [];
+}
+function openEdit(id){
+  editing=id;
+  const existing=data[tab].find(x=>x.id===id)||{};
+  $('editTitle').textContent=(id?'编辑':'新增')+' · '+({papers:'论文',people:'人员',projects:'专项',records:'调研任务',stages:'阶段总结'}[tab]);
+  $('fields').replaceChildren();
+  for(const [key,label,kind] of fieldsFor(tab)){
+    const wrapper=document.createElement('div');wrapper.className='field';
+    const caption=document.createElement('label');caption.textContent=label;
+    let control;
+    if(['paper','person','project','kind','scope','status'].includes(kind)){
+      control=document.createElement('select');
+      for(const [value,display] of selectOptions(kind)){const opt=document.createElement('option');opt.value=value;opt.textContent=display;control.append(opt);}
+      control.value=txt(existing[key]|| (kind==='scope'?'daily':kind==='kind'?'conference':kind==='status'?'todo':''));
+    }else if(kind==='members'){
+      control=document.createElement('div');
+      control.className='member-options';
+      for(const member of data.people){const row=document.createElement('label');const cb=document.createElement('input');cb.type='checkbox';cb.value=member.id;cb.checked=(existing.memberIds||[]).includes(member.id);row.append(cb,document.createTextNode(' '+member.name+' '));control.append(row);}
+    }else if(kind==='bool'){
+      control=document.createElement('input');control.type='checkbox';control.checked=!!existing[key];
+    }else if(kind==='textarea'){control=document.createElement('textarea');control.value=txt(existing[key]);}
+    else {control=document.createElement('input');control.type=kind==='date'?'date':'text';control.value=Array.isArray(existing[key])?existing[key].join('; '):txt(existing[key]);}
+    control.dataset.field=key;wrapper.append(caption,control);$('fields').append(wrapper);
+  }
+  $('remove').hidden=!id;
+  $('editor').hidden=false;$('noteEditor').hidden=true;$('editor').scrollIntoView({behavior:'smooth'});
+}
+function saveEntry(){
+  const original=editing?data[tab].find(x=>x.id===editing):null;
+  const entry={...original,id:editing||crypto.randomUUID()};
+  for(const [key,_,kind] of fieldsFor(tab)){
+    const ctrl=$('fields').querySelector('[data-field="'+key+'"]');
+    if(kind==='members')entry[key]=[...ctrl.querySelectorAll('input:checked')].map(x=>x.value);
+    else if(kind==='bool')entry[key]=ctrl.checked;
+    else if(key==='authors')entry[key]=ctrl.value.split(';').map(x=>x.trim()).filter(Boolean);
+    else if(key==='tags')entry[key]=uniqueTags(ctrl.value);
+    else if(key==='year')entry[key]=ctrl.value?Number(ctrl.value):null;
+    else entry[key]=ctrl.value.trim();
+  }
+  if(tab==='papers')entry.doi=entry.doi||'';
+  if(tab==='records'){
+    if(entry.scope==='daily')delete entry.projectId;
+    if(!entry.personId)delete entry.personId;
+    entry.updatedAt=new Date().toISOString();
+  }
+  if(tab==='stages')entry.updatedAt=new Date().toISOString();
+  return entry;
+}
+async function save(){
+  const entry=saveEntry();
+  const updated=structuredClone(data);
+  const index=updated[tab].findIndex(x=>x.id===entry.id);
+  if(index>=0)updated[tab][index]=entry;else updated[tab].push(entry);
+  const errors=validateData(updated);
+  if(errors.length)throw Error(errors.join('\n'));
+  await api('/api/save',updated);data=updated;editing=null;message('已保存至项目 JSON 文件。提交 Git 后才会公开更新。');render();
+}
+async function remove(){
+  if(!editing||!confirm('确认删除此条记录？有关联时会阻止删除。'))return;
+  const updated=structuredClone(data);
+  updated[tab]=updated[tab].filter(x=>x.id!==editing);
+  const errors=validateData(updated);if(errors.length)throw Error(errors.join('\n'));
+  await api('/api/save',updated);data=updated;editing=null;message('已删除记录。Markdown 总结文件如有需要请手动处理。');render();
+}
+function openNote(id,type){
+  editing=id;$('noteEditor').hidden=false;$('editor').hidden=true;
+  $('noteHeading').textContent=(type==='record'?'论文调研总结':'专项阶段总结')+' · '+id;
+  $('noteEditor').dataset.kind=type;
+  $('noteContent').value=(type==='record'?notes.records:notes.stages)[id]||'## 核心问题\n\n## 核心洞察\n\n## 解决方法\n\n## 实验结论\n\n## 研究局限\n\n## 研究启发\n\n';
+  $('noteEditor').scrollIntoView({behavior:'smooth'});
+}
+async function saveNote(){
+  const type=$('noteEditor').dataset.kind,id=editing,content=$('noteContent').value;
+  await api('/api/note',{type,id,content});
+  (type==='record'?notes.records:notes.stages)[id]=content;
+  message('Markdown 总结已写入磁盘文件。');$('noteEditor').hidden=true;
+}
+async function batch(projectId){
+  if(!data.papers.length){message('请先导入论文。',true);return;}
+  const paperIds=prompt('输入论文 ID，多个用英文逗号分隔。留空表示本次取消。');
+  if(!paperIds)return;
+  const who=prompt('请输入负责人 ID；多个负责人用逗号分隔；留空表示未分配。');
+  if(who===null)return;
+  const papers=paperIds.split(',').map(s=>s.trim()).filter(Boolean),people=who.split(',').map(s=>s.trim()).filter(Boolean);
+  const actualPeople=people.length?people:[''];
+  const updated=structuredClone(data);let added=0;
+  for(const paperId of papers)for(const personId of actualPeople){
+    if(updated.records.some(r=>r.paperId===paperId&&r.scope==='project'&&r.projectId===projectId&&(r.personId||'')===personId))continue;
+    updated.records.push({id:crypto.randomUUID(),paperId,scope:'project',projectId,...(personId?{personId}:{}),status:'todo',tags:[],updatedAt:new Date().toISOString()});added++;
+  }
+  const errors=validateData(updated);if(errors.length)throw Error(errors.join('\n'));
+  await api('/api/save',updated);data=updated;message('批量分配完成：新增 '+added+' 条记录。');render();
+}
+for(const button of document.querySelectorAll('[data-tab]'))button.addEventListener('click',()=>{tab=button.dataset.tab;$('filter').value='';render();});
+$('filter').addEventListener('input',render);$('add').onclick=()=>openEdit(null);
+$('cancel').onclick=()=>{$('editor').hidden=true};$('closeNote').onclick=()=>{$('noteEditor').hidden=true};
+$('save').onclick=()=>save().catch(e=>message(e.message,true));$('remove').onclick=()=>remove().catch(e=>message(e.message,true));
+$('saveNote').onclick=()=>saveNote().catch(e=>message(e.message,true));
+$('validate').onclick=()=>{const errs=validateData(data);message(errs.length?errs.join('\n'):'数据引用与唯一性校验通过',!!errs.length)};
+$('import').onclick=async()=>{
+  try{
+    const file=$('file').files[0];if(!file)throw Error('请选择文件');
+    const ext=file.name.toLowerCase();const format=ext.endsWith('.csv')?'csv':ext.endsWith('.bib')||ext.endsWith('.bibtex')?'bib':'json';
+    if(format==='json'&&!confirm('JSON 导入如果包含完整备份，将覆盖所有当前元数据。确定继续？'))return;
+    const result=await api('/api/import',{format,content:await file.text()});
+    await load();message('导入完成：'+JSON.stringify(result));
+  }catch(e){message(e.message,true)}
+};
+await load().catch(e=>message(e.message,true));

@@ -10,7 +10,9 @@
     "build": "astro build",
     "preview": "astro preview",
     "astro": "astro",
-    "lint": "eslint . --max-warnings 0"
+    "lint": "eslint . --max-warnings 0",
+    "research:admin": "node scripts/research-admin.mjs",
+    "research:validate": "node scripts/research-validate.mjs"
   },
   "dependencies": {
     "@astrojs/react": "^7.0.0",
