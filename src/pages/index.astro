@@ -1,45 +1,13 @@
 ---
 import Layout from '@/layouts/Layout.astro'
-import { getPublishedPosts } from '@/lib/blog-posts'
+import BlogPostCard from '@/components/ui/BlogPostCard.astro'
+import { getOrderedPublishedPosts } from '@/lib/blog-posts'
 import { categoryForPost, listBlogCategories } from '@/lib/blog-categories'
 import { getCategoryUrl } from '@/lib/utils'
-
-const posts = await getPublishedPosts()
-const postCount = posts.length
+const posts = await getOrderedPublishedPosts()
 const categories = listBlogCategories(posts)
 ---
-<Layout>
-  <section class="max-w-[780px] pt-24 md:pt-36 pb-16">
-    <span class="eyebrow">Jingwen Zheng · ArchEcho</span>
-    <h1 class="mt-7 text-[clamp(2.9rem,7vw,5rem)] leading-[1.1] tracking-[-.065em] font-extrabold">
-      你好，我是 <span class="text-gradient">郑景文。</span>
-    </h1>
-    <p class="mt-5 text-lg text-base-content/60">Jingwen Zheng <span class="mx-2 text-base-content/30">/</span> 计算机技术硕士研究生</p>
-    <div class="mt-10 space-y-4 text-base md:text-lg leading-[1.95] text-base-content/80">
-      <p>目前研究方向为<strong class="font-semibold text-base-content">计算机体系结构</strong>，关注存储系统、AI 加速，以及算法与硬件的协同设计。</p>
-      <p>这里是 <strong class="font-semibold text-base-content">ArchEcho</strong>：一个用 Markdown 维护的个人笔记空间，记录论文阅读、生活感悟、经验与日常。</p>
-    </div>
-    <div class="mt-10 flex flex-wrap items-center gap-4">
-      <a class="btn bg-[#27476b] hover:bg-[#376190] border-0 text-white px-6 rounded-xl" href="/blog">阅读文章 <span aria-hidden="true">↗</span></a>
-      <a class="link-arrow" href="https://github.com/ImWen-97" target="_blank" rel="noopener noreferrer">GitHub →</a>
-    </div>
-  </section>
-
-  <section class="max-w-[780px] border-t border-base-300 pt-12 pb-20">
-    <div class="flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <span class="eyebrow">ArchEcho / Writing</span>
-        <h2 class="section-title mt-4">文章与笔记</h2>
-        <p class="section-desc text-sm mt-3">按主题归档，现有 {postCount} 篇文章，持续更新中。</p>
-      </div>
-      <a class="link-arrow" href="/blog">查看全部文章 →</a>
-    </div>
-    <div class="mt-7 flex flex-wrap gap-3">
-      {categories.map(category => (
-        <a class="pill pill-link !px-4 !py-2.5" href={getCategoryUrl(category)}>
-          {category} <span class="opacity-60">({posts.filter(post => categoryForPost(post) === category).length})</span>
-        </a>
-      ))}
-    </div>
-  </section>
+<Layout title="ArchEcho | 文章与笔记">
+  <section class="page-head !pb-8"><span class="eyebrow">ARCH ECHO / WRITING</span><h1 class="section-title mt-4">ArchEcho</h1></section>
+  <div class="max-w-[830px] pt-8"><nav aria-label="文章分类" class="flex flex-wrap gap-2 mb-10"><span class="pill">全部文章 ({posts.length})</span>{categories.map(category => <a class="pill pill-link" href={getCategoryUrl(category)}>{category} ({posts.filter(post=>categoryForPost(post)===category).length})</a>)}</nav><h2 class="text-lg font-semibold mb-5">文章列表</h2>{posts.map(post => <BlogPostCard post={post}/>)}{posts.length === 0 && <p class="section-desc">暂无文章。</p>}</div>
 </Layout>

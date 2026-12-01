@@ -1,0 +1,8 @@
+---
+import Layout from '@/layouts/Layout.astro'
+import ResearchTable from '@/components/research/ResearchTable.astro'
+import { records,progress } from '@/lib/research'
+const items=records.filter(r=>r.scope==='daily')
+const stat=progress(items)
+---
+<Layout title="日常调研 | ArchEcho"><section class="page-head"><a class="link-arrow" href="/research/">← 文献调研</a><h1 class="section-title mt-6">日常调研</h1><p class="section-desc mt-3">已完成 {stat.done}/{stat.total}</p></section><section class="research-section"><ResearchTable items={items}/></section></Layout>

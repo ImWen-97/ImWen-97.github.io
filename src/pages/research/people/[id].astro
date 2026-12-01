@@ -1,0 +1,10 @@
+---
+import Layout from '@/layouts/Layout.astro'
+import ResearchTable from '@/components/research/ResearchTable.astro'
+import { people,records,progress,stages,projectById } from '@/lib/research'
+export function getStaticPaths(){return people.map(person=>({params:{id:person.id},props:{person}}))}
+const {person}=Astro.props
+const items=records.filter(r=>r.personId===person.id)
+const stat=progress(items)
+---
+<Layout title={person.name+' | ArchEcho'}><section class="page-head"><a class="link-arrow" href="/research/people/">← 调研人员</a><h1 class="section-title mt-6">{person.name}</h1><p class="section-desc mt-3">完成 {stat.done}/{stat.total}</p></section><section class="research-section"><h2>日常调研</h2><ResearchTable items={items.filter(r=>r.scope==='daily')}/></section><section class="research-section"><h2>专项调研</h2><ResearchTable items={items.filter(r=>r.scope==='project')}/></section><section class="research-section"><h2>专项阶段总结</h2>{stages.filter(s=>s.personId===person.id).map(s=><a class="research-list-link" href={'/research/stages/'+s.id+'/'}>{projectById.get(s.projectId)?.title||s.projectId}</a>)}</section></Layout>

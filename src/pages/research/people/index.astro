@@ -1,0 +1,5 @@
+---
+import Layout from '@/layouts/Layout.astro'
+import {people,records,progress} from '@/lib/research'
+---
+<Layout title="调研人员 | ArchEcho"><section class="page-head"><a class="link-arrow" href="/research/">← 文献调研</a><h1 class="section-title mt-6">调研人员</h1></section><section class="research-section">{people.map(p=>{const stat=progress(records.filter(r=>r.personId===p.id));return <a class="research-list-link" href={'/research/people/'+p.id+'/'}>{p.name}<span>{stat.done}/{stat.total} 已完成</span></a>})}{people.length===0&&<p class="section-desc">暂无人员</p>}</section></Layout>

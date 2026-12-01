@@ -1,0 +1,12 @@
+---
+import Layout from '@/layouts/Layout.astro'
+import { projects, records, people, progress } from '@/lib/research'
+const active = projects.filter(p=>!p.archived)
+const archived = projects.filter(p=>p.archived)
+---
+<Layout title="文献调研 | ArchEcho">
+<section class="page-head"><span class="eyebrow">ArchEcho / Research</span><h1 class="section-title mt-5">文献调研</h1><p class="section-desc mt-4">日常阅读、专项调研及调研人员统一管理。</p></section>
+<div class="research-links"><a href="/research/daily/">日常调研（{records.filter(r=>r.scope==='daily').length}）</a><a href="/research/people/">调研人员（{people.length}）</a></div>
+<section class="research-section"><h2>专项调研</h2>{active.map(p=>{const stat=progress(records.filter(r=>r.projectId===p.id));return <a class="research-list-link" href={'/research/projects/'+p.id+'/'}><strong>{p.title}</strong><span>完成 {stat.done}/{stat.total} · {stat.percent}%</span></a>})}{active.length===0&&<p class="section-desc">暂无专项调研，可通过本地管理工具创建。</p>}</section>
+{archived.length>0&&<section class="research-section"><h2>已归档</h2>{archived.map(p=><a class="research-list-link" href={'/research/projects/'+p.id+'/'}>{p.title}</a>)}</section>}
+</Layout>

@@ -1,0 +1,10 @@
+---
+import Layout from '@/layouts/Layout.astro'
+import {stages,personById,projectById} from '@/lib/research'
+import {getCollection,render} from 'astro:content'
+export function getStaticPaths(){return stages.map(stage=>({params:{id:stage.id},props:{stage}}))}
+const {stage}=Astro.props
+const note=(await getCollection('researchStages')).find(n=>n.id===stage.id)
+const rendered=note?await render(note):null
+---
+<Layout title="阶段性总结 | ArchEcho"><article class="research-note"><a class="link-arrow" href={'/research/projects/'+stage.projectId+'/'}>← 返回专项</a><h1 class="section-title mt-8">{projectById.get(stage.projectId)?.title} · 阶段总结</h1><p class="section-desc">{personById.get(stage.personId)?.name}</p><div class="prose max-w-none mt-10">{rendered?<rendered.Content/>:<p>暂无总结。</p>}</div></article></Layout>

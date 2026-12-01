@@ -1,0 +1,11 @@
+---
+import Layout from '@/layouts/Layout.astro'
+import { records,paperById,personById,projectById,statusLabel } from '@/lib/research'
+import {getCollection,render} from 'astro:content'
+export function getStaticPaths(){return records.map(record=>({params:{id:record.id},props:{record}}))}
+const {record}=Astro.props
+const paper=paperById.get(record.paperId)
+const note=(await getCollection('researchNotes')).find(n=>n.id===record.id)
+const rendered=note?await render(note):null
+---
+<Layout title={(paper?.title||'调研记录')+' | ArchEcho'}><article class="research-note"><a class="link-arrow" href={record.scope==='daily'?'/research/daily/':'/research/projects/'+record.projectId+'/'}>← 返回清单</a><h1 class="section-title mt-8">{paper?.title}</h1><p class="section-desc mt-3">{paper?.venue} {paper?.year} · {record.personId?personById.get(record.personId)?.name:'未分配'} · {statusLabel(record.status)} · {record.scope==='daily'?'日常调研':projectById.get(record.projectId||'')?.title}</p><div class="mt-3">{record.tags.map((t:string)=><span class="pill mr-2">{t}</span>)}</div><div class="prose max-w-none mt-10">{rendered?<rendered.Content/>:<p>暂无 Markdown 调研总结。</p>}</div></article></Layout>
