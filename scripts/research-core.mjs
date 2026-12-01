@@ -37,6 +37,16 @@ export function validateData(data) {
     if (!['conference','journal','topic'].includes(p.kind)) errors.push('project kind invalid: ' + p.id);
     if (!array(p.memberIds) || p.memberIds.some(id => !index.people.has(id))) errors.push('project memberIds invalid: ' + p.id);
     if (p.deadline && !/^\d{4}-\d{2}-\d{2}$/.test(p.deadline)) errors.push('project deadline invalid: ' + p.id);
+    // Sessions belong to a project + paper, not the global paper or individual assignee.
+    if (p.paperSessions !== undefined) {
+      if (!p.paperSessions || typeof p.paperSessions !== 'object' || Array.isArray(p.paperSessions))
+        errors.push('project paperSessions invalid: ' + p.id);
+      else for (const [paperId, session] of Object.entries(p.paperSessions)) {
+        if (!index.papers.has(paperId)) errors.push('project session paper missing: ' + p.id + '/' + paperId);
+        if (typeof session !== 'string' || !session.trim() || session.length > 200 || session !== session.trim())
+          errors.push('project session name invalid: ' + p.id + '/' + paperId);
+      }
+    }
   }
   const seenRecords = new Set();
   for (const r of data.records) {
@@ -118,7 +128,7 @@ export function parseBibTeX(src) {
       else {while(pos<body.length&&body[pos]!==',')value+=body[pos++];value=value.trim();}
       fields[f[1].toLowerCase()]=value.trim();
     }
-    found.push({title:fields.title||'',authors:(fields.author||'').split(/\s+and\s+/i).filter(Boolean),venue:fields.booktitle||fields.journal||'',year:fields.year?Number(fields.year):null,doi:fields.doi||'',abstract:fields.abstract||'',paperUrl:fields.url||'',codeUrl:fields.code||''});
+    found.push({title:fields.title||'',authors:(fields.author||'').split(/\s+and\s+/i).filter(Boolean),venue:fields.booktitle||fields.journal||'',year:fields.year?Number(fields.year):null,doi:fields.doi||'',abstract:fields.abstract||'',paperUrl:fields.url||'',codeUrl:fields.code||'',session:fields.session||''});
   }
   return found;
 }
@@ -126,4 +136,78 @@ export function toBibTeX(papers) {
   return papers.map((p,i)=>'@article{paper'+(i+1)+',\n'+[
     ['title',p.title],['author',(p.authors||[]).join(' and ')],['journal',p.venue],['year',p.year],['doi',p.doi],['abstract',p.abstract],['url',p.paperUrl]
   ].filter(([,v])=>v).map(([k,v])=>'  '+k+' = {'+String(v).replaceAll(/[{}]/g,'')+'}').join(',\n')+'\n}').join('\n\n')+'\n';
+}
+
+
+// Session names are optional and may be shared by papers only within the same project.
+export const normalizeSession = name => String(name ?? '').trim().replace(/\s+/g, ' ');
+export const sessionForPaper = (project, paperId) => project?.paperSessions?.[paperId] || '';
+export const sessionSort = (a, b) => a.localeCompare(b, 'zh-CN', {numeric: true, sensitivity: 'base'});
+
+export function importProjectPapers(data, {projectId, rows, defaultPersonId = ''}) {
+  const project = data.projects.find(x => x.id === projectId);
+  if (!project) throw Error('Unknown project');
+  if (!Array.isArray(rows)) throw Error('Expected a list of papers');
+  if (rows.some(row => !row || typeof row.title !== 'string' || !row.title.trim()))
+    throw Error('Every imported row must include a paper title');
+  const result = mergePapers(data.papers, rows);
+  const updated = {
+    ...data,
+    papers: result.papers,
+    projects: data.projects.map(p => p.id === projectId ? {
+      ...p, paperSessions: { ...(p.paperSessions || {}) }
+    } : p),
+    records: [...data.records],
+  };
+  const target = updated.projects.find(p => p.id === projectId);
+  const byDoi = new Map(updated.papers.filter(p => cleanDOI(p.doi)).map(p => [cleanDOI(p.doi), p.id]));
+  const byTitle = new Map(updated.papers.map(p => [cleanTitle(p.title), p.id]));
+  const sessionInImport = new Map();
+  let assigned = 0, skippedAssignments = 0, updatedSessions = 0;
+  for (const row of rows) {
+    const paperId = byDoi.get(cleanDOI(row.doi)) || byTitle.get(cleanTitle(row.title));
+    if (!paperId) throw Error('Could not match imported paper: ' + row.title);
+    const session = normalizeSession(row.session);
+    if (session) {
+      if (session.length > 200) throw Error('Session name too long: ' + session);
+      const seen = sessionInImport.get(paperId);
+      if (seen && seen !== session) throw Error('Conflicting Sessions for paper: ' + row.title);
+      sessionInImport.set(paperId, session);
+      if (target.paperSessions[paperId] !== session) {
+        target.paperSessions[paperId] = session;
+        updatedSessions++;
+      }
+    }
+    const rawPeople = row.personIds || row.personId || defaultPersonId;
+    const people = String(rawPeople ?? '').split(/[;,，；]/).map(p => p.trim()).filter(Boolean);
+    const assignees = [...new Set(people.length ? people : [''])];
+    const status = String(row.status || 'todo').trim();
+    const tags = uniqueTags(row.tags || '');
+    for (const personId of assignees) {
+      if (updated.records.some(r => r.scope === 'project' && r.projectId === projectId && r.paperId === paperId && (r.personId || '') === personId)) {
+        skippedAssignments++; continue;
+      }
+      updated.records.push({
+        id: crypto.randomUUID(), scope: 'project', projectId, paperId,
+        ...(personId ? {personId} : {}), status, tags, updatedAt: new Date().toISOString(),
+      });
+      assigned++;
+    }
+  }
+  const errors = validateData(updated);
+  if (errors.length) throw Error(errors.join('; '));
+  return {data: updated, addedPapers: result.added, skippedPapers: result.skipped, assigned, skippedAssignments, updatedSessions};
+}
+
+export function toProjectCSV(data, projectId) {
+  const project = data.projects.find(p => p.id === projectId);
+  if (!project) throw Error('Unknown project');
+  const byId = new Map(data.papers.map(p => [p.id, p]));
+  const fields = ['title','authors','venue','year','doi','abstract','paperUrl','codeUrl','session','personId','status','tags'];
+  const quote = value => '"' + String(Array.isArray(value) ? value.join('; ') : (value ?? '')).replaceAll('"','""') + '"';
+  const rows = data.records.filter(r => r.scope === 'project' && r.projectId === projectId).map(r => {
+    const p = byId.get(r.paperId);
+    return {...p, session: sessionForPaper(project, r.paperId), personId: r.personId || '', status: r.status, tags: r.tags};
+  });
+  return [fields.join(','), ...rows.map(row => fields.map(f => quote(row[f])).join(','))].join('\r\n') + '\r\n';
 }
