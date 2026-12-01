@@ -24,6 +24,7 @@ export function validateData(data) {
   const dois = new Set(), titles = new Set();
   for (const [i,p] of data.papers.entries()) {
     if (!text(p.title)) errors.push('papers[' + i + '] missing title');
+    if (p.titleZh !== undefined && typeof p.titleZh !== 'string') errors.push('papers[' + i + '] Chinese title must be string');
     if (p.authors !== undefined && !array(p.authors)) errors.push('papers[' + i + '] authors must be array');
     if (p.year !== undefined && p.year !== null && (!Number.isInteger(p.year) || p.year < 1800 || p.year > 2200)) errors.push('papers[' + i + '] invalid year');
     const doi = cleanDOI(p.doi), title = cleanTitle(p.title);
@@ -84,7 +85,7 @@ export function mergePapers(existing, incoming) {
     if (!input || !text(input.title)) { skipped++; continue; }
     const doi = cleanDOI(input.doi), title = cleanTitle(input.title);
     if ((doi && byDoi.has(doi)) || byTitle.has(title)) { skipped++; continue; }
-    const paper = { id: (typeof input.id === 'string' && validID(input.id) && !result.some(p => p.id === input.id)) ? input.id : crypto.randomUUID(), title: String(input.title).trim(), authors: Array.isArray(input.authors) ? input.authors.map(String) : String(input.authors || '').split(/\s+and\s+|;/i).map(x => x.trim()).filter(Boolean), venue: String(input.venue || input.journal || input.booktitle || ''), year: input.year ? Number(input.year) : null, doi, abstract: String(input.abstract || ''), paperUrl: String(input.paperUrl || input.url || ''), codeUrl: String(input.codeUrl || '') };
+    const paper = { id: (typeof input.id === 'string' && validID(input.id) && !result.some(p => p.id === input.id)) ? input.id : crypto.randomUUID(), title: String(input.title).trim(), titleZh: String(input.titleZh || '').trim(), authors: Array.isArray(input.authors) ? input.authors.map(String) : String(input.authors || '').split(/\s+and\s+|;/i).map(x => x.trim()).filter(Boolean), venue: String(input.venue || input.journal || input.booktitle || ''), year: input.year ? Number(input.year) : null, doi, abstract: String(input.abstract || ''), paperUrl: String(input.paperUrl || input.url || ''), codeUrl: String(input.codeUrl || '') };
     result.push(paper); if (doi) byDoi.set(doi,result.length-1); byTitle.set(title,result.length-1); added++;
   }
   return { papers: result, added, skipped };
@@ -104,7 +105,7 @@ export function parseCSV(source) {
   return rows.map(line=>Object.fromEntries(header.map((key,i)=>[key,line[i]||''])));
 }
 export function toCSV(papers) {
-  const fields=['id','title','authors','venue','year','doi','abstract','paperUrl','codeUrl'];
+  const fields=['id','title','titleZh','authors','venue','year','doi','abstract','paperUrl','codeUrl'];
   const esc = val => '"' + String(Array.isArray(val) ? val.join('; ') : (val ?? '')).replaceAll('"','""') + '"';
   return [fields.join(','),...papers.map(p=>fields.map(f=>esc(p[f])).join(','))].join('\r\n')+'\r\n';
 }
@@ -128,13 +129,13 @@ export function parseBibTeX(src) {
       else {while(pos<body.length&&body[pos]!==',')value+=body[pos++];value=value.trim();}
       fields[f[1].toLowerCase()]=value.trim();
     }
-    found.push({title:fields.title||'',authors:(fields.author||'').split(/\s+and\s+/i).filter(Boolean),venue:fields.booktitle||fields.journal||'',year:fields.year?Number(fields.year):null,doi:fields.doi||'',abstract:fields.abstract||'',paperUrl:fields.url||'',codeUrl:fields.code||'',session:fields.session||''});
+    found.push({title:fields.title||'',titleZh:fields.titlezh||'',authors:(fields.author||'').split(/\s+and\s+/i).filter(Boolean),venue:fields.booktitle||fields.journal||'',year:fields.year?Number(fields.year):null,doi:fields.doi||'',abstract:fields.abstract||'',paperUrl:fields.url||'',codeUrl:fields.code||'',session:fields.session||''});
   }
   return found;
 }
 export function toBibTeX(papers) {
   return papers.map((p,i)=>'@article{paper'+(i+1)+',\n'+[
-    ['title',p.title],['author',(p.authors||[]).join(' and ')],['journal',p.venue],['year',p.year],['doi',p.doi],['abstract',p.abstract],['url',p.paperUrl]
+    ['title',p.title],['titleZh',p.titleZh],['author',(p.authors||[]).join(' and ')],['journal',p.venue],['year',p.year],['doi',p.doi],['abstract',p.abstract],['url',p.paperUrl]
   ].filter(([,v])=>v).map(([k,v])=>'  '+k+' = {'+String(v).replaceAll(/[{}]/g,'')+'}').join(',\n')+'\n}').join('\n\n')+'\n';
 }
 
@@ -203,7 +204,7 @@ export function toProjectCSV(data, projectId) {
   const project = data.projects.find(p => p.id === projectId);
   if (!project) throw Error('Unknown project');
   const byId = new Map(data.papers.map(p => [p.id, p]));
-  const fields = ['title','authors','venue','year','doi','abstract','paperUrl','codeUrl','session','personId','status','tags'];
+  const fields = ['title','titleZh','authors','venue','year','doi','abstract','paperUrl','codeUrl','session','personId','status','tags'];
   const quote = value => '"' + String(Array.isArray(value) ? value.join('; ') : (value ?? '')).replaceAll('"','""') + '"';
   const rows = data.records.filter(r => r.scope === 'project' && r.projectId === projectId).map(r => {
     const p = byId.get(r.paperId);
