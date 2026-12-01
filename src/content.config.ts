@@ -23,4 +23,8 @@ const researchStages = defineCollection({
   schema: z.object({ title: z.string().optional() }).passthrough(),
 });
 
-export const collections = { blog, researchNotes, researchStages };
+const researchProjects = defineCollection({
+  loader: glob({ pattern: "**/*.md", base: "./src/content/ResearchProjects" }),
+  schema: z.object({ title: z.string().optional() }).passthrough(),
+});
+export const collections = { blog, researchNotes, researchStages, researchProjects };

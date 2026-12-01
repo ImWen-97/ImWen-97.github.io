@@ -11,7 +11,7 @@ test('DOI and title deduplication across imports', () => {
 test('CSV quoted cells and BibTeX nested titles', () => {
   assert.equal(parseCSV('title,abstract\n"One, Two","A ""quote"""\n')[0].title,'One, Two');
   assert.equal(parseBibTeX('@inproceedings{x, title={Hello {PIM}}, author={A and B}, year={2026}}')[0].title,'Hello {PIM}');
-  assert.ok(toCSV([{title:'A,B'}]).includes('"A,B"'));
+  assert.match(toCSV([{title:'A,B'}]),/'A,B'/.source.replaceAll("'",'"'));
 });
 test('same paper in daily and multiple projects and people stays separate', () => {
   const data={

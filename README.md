@@ -94,3 +94,5 @@ npm run build
 - 个人调研 Markdown：`src/content/ResearchNotes/<记录ID>.md`；阶段总结 Markdown：`src/content/ResearchStages/<阶段ID>.md`。
 - 执行 `npm run research:validate`、`npm test`、`npm run check`、`npm run build` 检查，之后 `git add . && git commit -m 'Update research data' && git push` 自动发布。
 - **安全限制**：公开仓库内的论文、人员姓名、任务分配和调研总结均公开可读；不要提交私密文件或未公开调研材料。`.research-backups/` 已被 Git 忽略，但仍建议在本地加密备份。管理员不支持远程写入。JSON 恢复会替换当前五份元数据，导入前请另存备份。
+
+- 专项综合总结：`src/content/ResearchProjects/<专项ID>.md`；在本地管理工具的专项列表点击「综合总结」编辑。
