@@ -19,10 +19,19 @@ async function api(path,payload){
 }
 async function load(){
   data=await api('/api/data');notes=await api('/api/notes');
-  const selected=$('importProject').value;
+  const projectSelected=$('importProject').value;
+  const globalProjectSelected=$('globalImportProject').value;
+  const personSelected=$('importPerson').value;
+  const globalPersonSelected=$('globalImportPerson').value;
   $('importProject').replaceChildren(new Option('选择专项',''),...data.projects.map(p=>new Option(p.title,p.id)));
-  $('importProject').value=selected;
+  $('importProject').value=projectSelected;
+  $('globalImportProject').replaceChildren(new Option('仅导入论文库（无 Session）',''),...data.projects.map(p=>new Option(p.title,p.id)));
+  $('globalImportProject').value=globalProjectSelected;
   $('importPerson').replaceChildren(new Option('未分配',''),...data.people.map(p=>new Option(p.name,p.id)));
+  $('importPerson').value=personSelected;
+  $('globalImportPerson').replaceChildren(new Option('未分配',''),...data.people.map(p=>new Option(p.name,p.id)));
+  $('globalImportPerson').value=globalPersonSelected;
+  $('globalImportPerson').disabled=!$('globalImportProject').value;
   render();
 }
 function title(entry,type){
@@ -232,13 +241,30 @@ $('exportProject').onclick=()=>{
   const id=$('importProject').value;if(!id){message('请选择专项',true);return;}
   location.href='/api/export?format=project-csv&project='+encodeURIComponent(id);
 };
+$('globalImportProject').addEventListener('change',()=>{
+  $('globalImportPerson').disabled=!$('globalImportProject').value;
+});
 $('import').onclick=async()=>{
   try{
     const file=$('file').files[0];if(!file)throw Error('请选择文件');
-    const ext=file.name.toLowerCase();const format=ext.endsWith('.csv')?'csv':ext.endsWith('.bib')||ext.endsWith('.bibtex')?'bib':'json';
-    if(format==='json'&&!confirm('JSON 导入如果包含完整备份，将覆盖所有当前元数据。确定继续？'))return;
-    const result=await api('/api/import',{format,content:await file.text()});
-    await load();message('导入完成：'+JSON.stringify(result));
+    const ext=file.name.toLowerCase(),format=ext.endsWith('.csv')?'csv':ext.endsWith('.bib')||ext.endsWith('.bibtex')?'bib':'json';
+    const projectId=$('globalImportProject').value;
+    const content=await file.text();
+    if(format==='json'&&!projectId){
+      // Only full backups replace metadata. A JSON array is a regular paper import.
+      let parsed;
+      try{parsed=JSON.parse(content)}catch{/* The server will report a malformed JSON file. */}
+      if(parsed&&!Array.isArray(parsed)&&['papers','people','projects','records','stages'].every(key=>Array.isArray(parsed[key]))
+         &&!confirm('完整 JSON 备份将替换现有全部调研数据。确定继续？'))return;
+    }
+    const result=await api('/api/import',{
+      format,content,projectId,
+      defaultPersonId:projectId?$('globalImportPerson').value:''
+    });
+    await load();
+    if(result.imported==='full backup')message('完整备份恢复完成。');
+    else if(projectId)message('专项导入完成：新增论文 '+result.addedPapers+'，复用论文 '+result.skippedPapers+'，新增任务 '+result.assigned+'，跳过重复任务 '+result.skippedAssignments+'，更新 Session '+result.updatedSessions);
+    else message('论文库导入完成：新增论文 '+result.added+'，跳过重复论文 '+result.skipped);
   }catch(e){message(e.message,true)}
 };
 await load().catch(e=>message(e.message,true));
