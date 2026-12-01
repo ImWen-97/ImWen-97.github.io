@@ -98,3 +98,12 @@ npm run build
 - 专项综合总结：`src/content/ResearchProjects/<专项ID>.md`；在本地管理工具的专项列表点击「综合总结」编辑。
 
 - 本地管理工具支持「合并标签」批量更新所有调研记录标签，以及「日常批量分配」。项目列表中的「批量分配」仅作用于对应专项。批量分配输入的是论文和人员的稳定 ID，可从列表中复制。
+
+## 会议 Session 分组
+
+Session 是**专项中的论文分组信息**，不属于全局论文基础信息，也不绑定调研人员。同一论文可在不同专项中拥有不同 Session，多个负责人共享同一专项的 Session 归属。无需更改旧 JSON：若专项缺少 `paperSessions`，默认显示“未分组”。
+
+- 打开本地管理后台，在“专项”列表点击「Session 分组」，可以为已分配论文设置 Session。相同名字的 Session 自动合并分组。
+- 在专项页面的“论文清单”区域，选择「列表视图」或「按 Session 分组」。支持 Session 下拉筛选，并与关键词、人员、状态、多标签筛选组合使用；分组显示记录总数和已完成数。“未分组”保持可见。
+- 在后台“导入 / 导出”页面选择专项，导入 CSV / JSON / BibTeX。CSV 可使用 `title,doi,session,personId,status,tags` 等列；BibTeX 可携带自定义 `session` 字段。后台复用已有论文，创建独立专项任务并更新当前专项的 Session 分组。CSV 按专项导出时包含 Session。
+- 完整 JSON 的 `projects.json` 中，一个专项可含 `paperSessions: {"paper-id":"Session 3: Memory Systems"}`。原有文章与调研数据无需迁移。

@@ -5,7 +5,7 @@ let data,notes,tab='papers',editing=null;
 const definitions={
   papers:[['title','标题'],['authors','作者（; 分隔）'],['venue','会议 / 期刊'],['year','年份'],['doi','DOI'],['abstract','摘要','textarea'],['paperUrl','原文链接'],['codeUrl','代码链接']],
   people:[['name','姓名'],['description','备注']],
-  projects:[['title','专项名称'],['kind','类别','kind'],['description','描述','textarea'],['deadline','截止日期','date'],['memberIds','成员（多选）','members'],['archived','归档','bool']],
+  projects:[['title','专项名称'],['kind','类别','kind'],['description','描述','textarea'],['deadline','截止日期','date'],['memberIds','成员（多选）','members'],['archived','归档','bool'],['paperSessions','论文 Session（在专项列表中单独编辑）','sessionInfo']],
   records:[['paperId','论文','paper'],['scope','任务类型','scope'],['projectId','所属专项','project'],['personId','负责人','person'],['status','状态','status'],['tags','标签（; 分隔）']],
   stages:[['projectId','所属专项','project'],['personId','负责人','person']]
 };
@@ -18,7 +18,12 @@ async function api(path,payload){
   const obj=await res.json();if(!res.ok)throw Error(obj.error||'Request failed');return obj;
 }
 async function load(){
-  data=await api('/api/data');notes=await api('/api/notes');render();
+  data=await api('/api/data');notes=await api('/api/notes');
+  const selected=$('importProject').value;
+  $('importProject').replaceChildren(new Option('选择专项',''),...data.projects.map(p=>new Option(p.title,p.id)));
+  $('importProject').value=selected;
+  $('importPerson').replaceChildren(new Option('未分配',''),...data.people.map(p=>new Option(p.name,p.id)));
+  render();
 }
 function title(entry,type){
   return type==='papers'?entry.title:type==='people'?entry.name:type==='projects'?entry.title:type==='records'?nameOf('papers',entry.paperId)+' · '+(entry.scope==='daily'?'日常':nameOf('projects',entry.projectId))+' · '+nameOf('people',entry.personId):nameOf('projects',entry.projectId)+' · '+nameOf('people',entry.personId);
@@ -39,6 +44,7 @@ function render(){
     }
     if(tab==='projects'){
       const summary=document.createElement('button');summary.textContent='综合总结';summary.onclick=()=>openNote(item.id,'project');actions.append(summary);
+      const sessions=document.createElement('button');sessions.textContent='Session 分组';sessions.onclick=()=>openSessionEditor(item.id);actions.append(sessions);
       const assign=document.createElement('button');assign.textContent='批量分配';assign.onclick=()=>batch(item.id);actions.append(assign);
     }
     row.append(summary,actions);$('items').append(row);
@@ -56,6 +62,7 @@ function selectOptions(kind){
 function openEdit(id){
   editing=id;
   const existing=data[tab].find(x=>x.id===id)||{};
+  $('save').hidden=false;$('sessionSave')?.remove();
   $('editTitle').textContent=(id?'编辑':'新增')+' · '+({papers:'论文',people:'人员',projects:'专项',records:'调研任务',stages:'阶段总结'}[tab]);
   $('fields').replaceChildren();
   for(const [key,label,kind] of fieldsFor(tab)){
@@ -70,6 +77,8 @@ function openEdit(id){
       control=document.createElement('div');
       control.className='member-options';
       for(const member of data.people){const row=document.createElement('label');const cb=document.createElement('input');cb.type='checkbox';cb.value=member.id;cb.checked=(existing.memberIds||[]).includes(member.id);row.append(cb,document.createTextNode(' '+member.name+' '));control.append(row);}
+    }else if(kind==='sessionInfo'){
+      control=document.createElement('p');control.className='muted';control.textContent='返回专项列表，点击“Session 分组”维护论文对应 Session';
     }else if(kind==='bool'){
       control=document.createElement('input');control.type='checkbox';control.checked=!!existing[key];
     }else if(kind==='textarea'){control=document.createElement('textarea');control.value=txt(existing[key]);}
@@ -84,6 +93,7 @@ function saveEntry(){
   const entry={...original,id:editing||crypto.randomUUID()};
   for(const [key, ,kind] of fieldsFor(tab)){
     const ctrl=$('fields').querySelector('[data-field="'+key+'"]');
+    if(kind==='sessionInfo')continue;
     if(kind==='members')entry[key]=[...ctrl.querySelectorAll('input:checked')].map(x=>x.value);
     else if(kind==='bool')entry[key]=ctrl.checked;
     else if(key==='authors')entry[key]=ctrl.value.split(';').map(x=>x.trim()).filter(Boolean);
@@ -116,6 +126,48 @@ async function remove(){
   const errors=validateData(updated);if(errors.length)throw Error(errors.join('\n'));
   await api('/api/save',updated);data=updated;editing=null;message('已删除记录。Markdown 总结文件如有需要请手动处理。');render();
 }
+function openSessionEditor(projectId){
+  const project=data.projects.find(p=>p.id===projectId);
+  const assignedIds=[...new Set(data.records.filter(r=>r.scope==='project'&&r.projectId===projectId).map(r=>r.paperId))];
+  const allIds=[...new Set([...assignedIds,...Object.keys(project.paperSessions||{})])];
+  $('editTitle').textContent='Session 分组 · '+project.title;
+  $('fields').replaceChildren();
+  const names=[...new Set(Object.values(project.paperSessions||{}))].sort();
+  const suggestions=document.createElement('p');suggestions.className='muted';
+  suggestions.textContent='按论文归属设置 Session。留空为未分组。当前 Session：'+(names.join(' / ')||'暂无');
+  $('fields').append(suggestions);
+  for(const paperId of allIds){
+    const wrapper=document.createElement('div');wrapper.className='field';
+    const label=document.createElement('label');label.textContent=nameOf('papers',paperId);
+    const control=document.createElement('input');control.dataset.sessionPaper=paperId;control.value=project.paperSessions?.[paperId]||'';
+    control.setAttribute('list','session-names');control.placeholder='例如 Session 3: Memory Systems';
+    wrapper.append(label,control);$('fields').append(wrapper);
+  }
+  const list=document.createElement('datalist');list.id='session-names';
+  names.forEach(name=>{const opt=document.createElement('option');opt.value=name;list.append(opt);});
+  $('fields').append(list);
+  $('editor').hidden=false;$('remove').hidden=true;$('save').hidden=true;
+  const old=$('sessionSave');if(old)old.remove();
+  const button=document.createElement('button');button.id='sessionSave';button.textContent='保存 Session 映射';
+  button.onclick=async()=>{
+    try{
+      const updated=structuredClone(data);
+      const target=updated.projects.find(p=>p.id===projectId);
+      const mapping={...(target.paperSessions||{})};
+      for(const field of $('fields').querySelectorAll('[data-session-paper]')){
+        const value=field.value.trim().replace(/\s+/g,' ');
+        if(value)mapping[field.dataset.sessionPaper]=value;
+        else delete mapping[field.dataset.sessionPaper];
+      }
+      target.paperSessions=mapping;
+      const errors=validateData(updated);
+      if(errors.length)throw Error(errors.join('\n'));
+      await api('/api/save',updated);data=updated;message('Session 分组已保存至 JSON 文件。');render();
+    }catch(e){message(e.message,true);}
+  };
+  $('editor').querySelector('.actions').prepend(button);
+  $('editor').scrollIntoView({behavior:'smooth'});
+}
 function openNote(id,type){
   editing=id;$('noteEditor').hidden=false;$('editor').hidden=true;
   $('noteHeading').textContent=(type==='record'?'论文调研总结':type==='stage'?'专项阶段总结':'专项综合总结')+' · '+id;
@@ -145,9 +197,9 @@ async function batch(projectId=null){
   const errors=validateData(updated);if(errors.length)throw Error(errors.join('\n'));
   await api('/api/save',updated);data=updated;message('批量分配完成：新增 '+added+' 条记录。');render();
 }
-for(const button of document.querySelectorAll('[data-tab]'))button.addEventListener('click',()=>{tab=button.dataset.tab;$('filter').value='';render();});
+for(const button of document.querySelectorAll('[data-tab]'))button.addEventListener('click',()=>{tab=button.dataset.tab;$('filter').value='';$('sessionSave')?.remove();$('save').hidden=false;render();});
 $('filter').addEventListener('input',render);$('add').onclick=()=>openEdit(null);
-$('cancel').onclick=()=>{$('editor').hidden=true};$('closeNote').onclick=()=>{$('noteEditor').hidden=true};
+$('cancel').onclick=()=>{$('editor').hidden=true;$('sessionSave')?.remove();$('save').hidden=false};$('closeNote').onclick=()=>{$('noteEditor').hidden=true};
 $('save').onclick=()=>save().catch(e=>message(e.message,true));$('remove').onclick=()=>remove().catch(e=>message(e.message,true));
 $('saveNote').onclick=()=>saveNote().catch(e=>message(e.message,true));
 $('bulkDaily').onclick=()=>batch().catch(e=>message(e.message,true));
@@ -167,6 +219,19 @@ $('mergeTags').onclick=async()=>{
  }catch(e){message(e.message,true)}
 };
 $('validate').onclick=()=>{const errs=validateData(data);message(errs.length?errs.join('\n'):'数据引用与唯一性校验通过',!!errs.length)};
+$('projectImport').onclick=async()=>{
+  try{
+    const file=$('projectFile').files[0];if(!file)throw Error('请选择论文文件');
+    const projectId=$('importProject').value;if(!projectId)throw Error('请选择专项');
+    const ext=file.name.toLowerCase(),format=ext.endsWith('.csv')?'csv':ext.endsWith('.bib')||ext.endsWith('.bibtex')?'bib':'json';
+    const result=await api('/api/import-project',{projectId,format,content:await file.text(),defaultPersonId:$('importPerson').value});
+    await load();message('专项导入完成：新增论文 '+result.addedPapers+'，新增任务 '+result.assigned+'，更新 Session '+result.updatedSessions);
+  }catch(e){message(e.message,true);}
+};
+$('exportProject').onclick=()=>{
+  const id=$('importProject').value;if(!id){message('请选择专项',true);return;}
+  location.href='/api/export?format=project-csv&project='+encodeURIComponent(id);
+};
 $('import').onclick=async()=>{
   try{
     const file=$('file').files[0];if(!file)throw Error('请选择文件');

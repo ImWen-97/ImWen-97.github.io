@@ -4,7 +4,7 @@ import { readFile, writeFile, mkdir, rename, readdir } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { validateData, mergePapers, parseCSV, parseBibTeX, toCSV, toBibTeX } from './research-core.mjs';
+import { validateData, mergePapers, parseCSV, parseBibTeX, toCSV, toBibTeX, importProjectPapers, toProjectCSV } from './research-core.mjs';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const dir = join(root,'src/data/research');
@@ -65,6 +65,10 @@ async function handle(req,res) {
     if(format==='json')body=JSON.stringify(data,null,2);
     else if(format==='csv'){body=toCSV(data.papers);type='text/csv; charset=utf-8';filename='papers.csv';}
     else if(format==='bib'){body=toBibTeX(data.papers);type='text/plain; charset=utf-8';filename='papers.bib';}
+    else if(format==='project-csv') {
+      body=toProjectCSV(data,url.searchParams.get('project')||'');
+      type='text/csv; charset=utf-8'; filename='project-papers.csv';
+    }
     else return json(res,400,{error:'Unknown export format'});
     res.writeHead(200,{'Content-Type':type,'Content-Disposition':'attachment; filename="'+filename+'"','Cache-Control':'no-store'});return res.end(body);
   }
@@ -73,6 +77,15 @@ async function handle(req,res) {
   let input;
   try{input=JSON.parse(body);}catch{return json(res,400,{error:'Expected JSON'});}
   if(url.pathname==='/api/save') {await update(input);return json(res,200,{ok:true});}
+  if(url.pathname==='/api/import-project'){
+    const data=await read();
+    if (!input || !input.projectId || typeof input.content !== 'string') return json(res,400,{error:'Project and file required'});
+    const rows=input.format==='csv'?parseCSV(input.content):input.format==='bib'?parseBibTeX(input.content):input.format==='json'?JSON.parse(input.content):null;
+    if(!Array.isArray(rows))return json(res,400,{error:'Import must contain an array of papers'});
+    const result=importProjectPapers(data,{projectId:input.projectId,rows,defaultPersonId:input.defaultPersonId||''});
+    await update(result.data);
+    return json(res,200,{ok:true,addedPapers:result.addedPapers,skippedPapers:result.skippedPapers,assigned:result.assigned,skippedAssignments:result.skippedAssignments,updatedSessions:result.updatedSessions});
+  }
   if(url.pathname==='/api/import'){
     const data=await read();
     const parsed=input.format==='csv'?parseCSV(input.content):input.format==='bib'?parseBibTeX(input.content):input.format==='json'?JSON.parse(input.content):null;

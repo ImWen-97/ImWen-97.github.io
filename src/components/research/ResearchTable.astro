@@ -1,50 +1,102 @@
 ---
 import { paperById, personById, projectById, statusLabel } from '@/lib/research'
 import type { ResearchRecord } from '@/lib/research'
-interface Props { items: ResearchRecord[] }
-const { items } = Astro.props
+interface Props { items: ResearchRecord[]; groupBySession?: boolean }
+const { items, groupBySession = false } = Astro.props
 const entries = items.map(r => ({...r,paper:paperById.get(r.paperId),person:r.personId?personById.get(r.personId):null,project:r.projectId?projectById.get(r.projectId):null})).filter(r=>r.paper)
 const persons=[...new Map(entries.filter(r=>r.person).map(r=>[r.person!.id,r.person!])).values()]
 const tags=[...new Set(entries.flatMap(r=>r.tags))].sort()
+const sessionFor = (r: typeof entries[number]) => groupBySession && r.scope === 'project' ? (r.project?.paperSessions?.[r.paperId] || '') : ''
+const sessions=[...new Set(entries.map(sessionFor).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'zh-CN',{numeric:true}))
+
 ---
-<section data-research-browser>
+<section data-research-browser data-enable-sessions={groupBySession ? 'true':'false'}>
 <div class="research-controls">
 <input data-query type="search" placeholder="搜索标题、作者、会议、年份…" aria-label="论文搜索"/>
 <select data-person aria-label="人员筛选"><option value="">全部人员</option>{persons.map(p=><option value={p.id}>{p.name}</option>)}</select>
 <select data-status aria-label="状态筛选"><option value="">全部状态</option><option value="todo">待调研</option><option value="reading">调研中</option><option value="done">已完成</option></select>
+{groupBySession && <select data-view aria-label="论文分组方式"><option value="list">列表视图</option><option value="session">按 Session 分组</option></select>}
+{groupBySession && <select data-session-filter aria-label="Session 筛选"><option value="">全部 Session</option>{sessions.map(s=><option value={s}>{s}</option>)}<option value="__ungrouped__">未分组</option></select>}
 <select data-sort aria-label="排序"><option value="updated">最近更新</option><option value="year">年份</option><option value="title">标题</option><option value="status">状态</option></select>
 </div>
 {tags.length>0&&<fieldset class="research-tags"><legend>多标签筛选（同时满足）</legend>{tags.map(t=><label><input data-tag type="checkbox" value={t}/> {t}</label>)}</fieldset>}
 <p class="research-count" data-count></p>
 <div class="research-table-scroll"><table class="research-table"><thead><tr><th>论文</th><th>任务</th><th>负责人</th><th>标签</th><th>状态</th><th>总结</th></tr></thead><tbody>
-{entries.map(r=><tr data-entry data-keywords={[r.paper!.title,r.paper!.venue,r.paper!.year,...r.paper!.authors].join(' ').toLocaleLowerCase()} data-person-id={r.personId||''} data-status-value={r.status} data-tag-values={JSON.stringify(r.tags)} data-sort-title={r.paper!.title.toLowerCase()} data-sort-year={r.paper!.year||0} data-sort-updated={r.updatedAt||''}>
+{entries.map(r=><tr data-entry data-keywords={[r.paper!.title,r.paper!.venue,r.paper!.year,...r.paper!.authors].join(' ').toLocaleLowerCase()} data-person-id={r.personId||''} data-status-value={r.status} data-tag-values={JSON.stringify(r.tags)} data-sort-title={r.paper!.title.toLowerCase()} data-sort-year={r.paper!.year||0} data-sort-updated={r.updatedAt||''} data-session={sessionFor(r)}>
 <td><strong>{r.paper!.title}</strong><p class="research-meta">{r.paper!.venue} {r.paper!.year} {r.paper!.doi&&' · '+r.paper!.doi}</p><details><summary>摘要与链接</summary><p>{r.paper!.abstract||'暂无摘要'}</p>{r.paper!.paperUrl&&<a href={r.paper!.paperUrl} target="_blank" rel="noopener noreferrer">原文 ↗</a>}{r.paper!.codeUrl&&<a href={r.paper!.codeUrl} target="_blank" rel="noopener noreferrer">代码 ↗</a>}</details></td>
 <td><a href={r.scope==='daily'?'/research/daily/':'/research/projects/'+r.projectId+'/'}>{r.scope==='daily'?'日常调研':r.project?.title}</a></td><td>{r.person?<a href={'/research/people/'+r.person.id+'/'}>{r.person.name}</a>:'未分配'}</td><td>{r.tags.map(t=><span class="pill mr-1">{t}</span>)}</td><td>{statusLabel(r.status)}</td><td><a href={'/research/notes/'+r.id+'/'}>查看记录</a></td>
 </tr>)}</tbody></table></div><p data-empty hidden>没有符合条件的论文记录。</p><nav class="research-pagination"><button data-prev type="button">上一页</button><span data-page></span><button data-next type="button">下一页</button></nav>
 </section>
 <script>
 document.querySelectorAll<HTMLElement>('[data-research-browser]').forEach(root=>{
-const rows=[...root.querySelectorAll<HTMLTableRowElement>('[data-entry]')];
-const query=root.querySelector<HTMLInputElement>('[data-query]')!;
-const person=root.querySelector<HTMLSelectElement>('[data-person]')!;
-const status=root.querySelector<HTMLSelectElement>('[data-status]')!;
-const sort=root.querySelector<HTMLSelectElement>('[data-sort]')!;
-const tags=[...root.querySelectorAll<HTMLInputElement>('[data-tag]')];
-const count=root.querySelector<HTMLElement>('[data-count]')!;
-const pg=root.querySelector<HTMLElement>('[data-page]')!;
-const prev=root.querySelector<HTMLButtonElement>('[data-prev]')!;
-const next=root.querySelector<HTMLButtonElement>('[data-next]')!;
-const empty=root.querySelector<HTMLElement>('[data-empty]')!;
-let page=0;const size=15;
-const render=()=>{
-const chosen=tags.filter(t=>t.checked).map(t=>t.value);
-const matching=rows.filter(r=>(r.dataset.keywords||'').includes(query.value.trim().toLowerCase())&&(!person.value||r.dataset.personId===person.value)&&(!status.value||r.dataset.statusValue===status.value)&&chosen.every(t=>JSON.parse(r.dataset.tagValues||'[]').includes(t)));
-matching.sort((a,b)=>sort.value==='title'?(a.dataset.sortTitle||'').localeCompare(b.dataset.sortTitle||''):sort.value==='year'?Number(b.dataset.sortYear)-Number(a.dataset.sortYear):sort.value==='status'?(a.dataset.statusValue||'').localeCompare(b.dataset.statusValue||''):(b.dataset.sortUpdated||'').localeCompare(a.dataset.sortUpdated||''));
-page=Math.min(page,Math.max(0,Math.ceil(matching.length/size)-1));
-rows.forEach(r=>r.hidden=true);matching.slice(page*size,(page+1)*size).forEach(r=>{r.hidden=false;r.parentElement?.appendChild(r)});
-count.textContent='共 '+matching.length+' 条记录';empty.hidden=matching.length>0;pg.textContent=(matching.length?page+1:0)+' / '+Math.ceil(matching.length/size);prev.disabled=page===0;next.disabled=(page+1)*size>=matching.length;
-};
-for(const el of [query,person,status,sort,...tags])el.addEventListener('input',()=>{page=0;render()});
-prev.addEventListener('click',()=>{page--;render()});next.addEventListener('click',()=>{page++;render()});render();
+  const tbody=root.querySelector<HTMLTableSectionElement>('tbody')!;
+  const rows=[...root.querySelectorAll<HTMLTableRowElement>('[data-entry]')];
+  const query=root.querySelector<HTMLInputElement>('[data-query]')!;
+  const person=root.querySelector<HTMLSelectElement>('[data-person]')!;
+  const status=root.querySelector<HTMLSelectElement>('[data-status]')!;
+  const sort=root.querySelector<HTMLSelectElement>('[data-sort]')!;
+  const view=root.querySelector<HTMLSelectElement>('[data-view]');
+  const sessionFilter=root.querySelector<HTMLSelectElement>('[data-session-filter]');
+  const tags=[...root.querySelectorAll<HTMLInputElement>('[data-tag]')];
+  const count=root.querySelector<HTMLElement>('[data-count]')!;
+  const pg=root.querySelector<HTMLElement>('[data-page]')!;
+  const prev=root.querySelector<HTMLButtonElement>('[data-prev]')!;
+  const next=root.querySelector<HTMLButtonElement>('[data-next]')!;
+  const empty=root.querySelector<HTMLElement>('[data-empty]')!;
+  let page=0;const size=15;
+  const compare=(a:HTMLTableRowElement,b:HTMLTableRowElement)=>{
+    if(sort.value==='title')return (a.dataset.sortTitle||'').localeCompare(b.dataset.sortTitle||'');
+    if(sort.value==='year')return Number(b.dataset.sortYear)-Number(a.dataset.sortYear);
+    if(sort.value==='status')return (a.dataset.statusValue||'').localeCompare(b.dataset.statusValue||'');
+    return (b.dataset.sortUpdated||'').localeCompare(a.dataset.sortUpdated||'');
+  };
+  function render(){
+    const chosen=tags.filter(t=>t.checked).map(t=>t.value);
+    const matching=rows.filter(r=>
+      (r.dataset.keywords||'').includes(query.value.trim().toLocaleLowerCase()) &&
+      (!person.value||r.dataset.personId===person.value) &&
+      (!status.value||r.dataset.statusValue===status.value) &&
+      (!sessionFilter?.value || (sessionFilter.value==='__ungrouped__' ? !(r.dataset.session||'') : r.dataset.session===sessionFilter.value)) &&
+      chosen.every(t=>JSON.parse(r.dataset.tagValues||'[]').includes(t))
+    );
+    matching.sort(compare);
+    const grouped=view?.value==='session';
+    const pages=Math.ceil(matching.length/size);
+    page=Math.min(page,Math.max(0,pages-1));
+    tbody.replaceChildren();
+    if(grouped){
+      const groups=new Map<string,HTMLTableRowElement[]>();
+      for(const r of matching){
+        const name=r.dataset.session||'未分组';
+        if(!groups.has(name))groups.set(name,[]);
+        groups.get(name)!.push(r);
+      }
+      const order=[...groups.keys()].sort((a,b)=>a==='未分组'?1:b==='未分组'?-1:a.localeCompare(b,'zh-CN',{numeric:true}));
+      for(const name of order){
+        const items=groups.get(name)!;
+        const done=items.filter(r=>r.dataset.statusValue==='done').length;
+        const groupRow=document.createElement('tr');
+        groupRow.className='research-session-heading';
+        const th=document.createElement('th');
+        th.colSpan=6;th.scope='rowgroup';
+        const label=document.createElement('span');label.textContent=name;
+        const meta=document.createElement('small');meta.textContent=' '+items.length+' 条记录 · '+done+' 已完成';
+        th.append(label,meta);groupRow.append(th);tbody.append(groupRow);
+        items.forEach(r=>{r.hidden=false;tbody.append(r);});
+      }
+    }else{
+      matching.slice(page*size,(page+1)*size).forEach(r=>{r.hidden=false;tbody.append(r);});
+    }
+    count.textContent='共 '+matching.length+' 条调研记录';
+    empty.hidden=matching.length>0;
+    pg.textContent=grouped?'按 Session 分组':(matching.length?page+1:0)+' / '+pages;
+    prev.hidden=grouped;next.hidden=grouped;
+    prev.disabled=page===0;next.disabled=(page+1)*size>=matching.length;
+  }
+  for(const el of [query,person,status,sort,...tags,...(view?[view]:[]),...(sessionFilter?[sessionFilter]:[])])
+    el.addEventListener('input',()=>{page=0;render();});
+  prev.addEventListener('click',()=>{page--;render();});
+  next.addEventListener('click',()=>{page++;render();});
+  render();
 });
 </script>
