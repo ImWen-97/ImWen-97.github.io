@@ -4,7 +4,7 @@ import projectData from '@/data/research/projects.json'
 import recordData from '@/data/research/records.json'
 import stageData from '@/data/research/stages.json'
 
-export type Paper = { id: string; title: string; authors: string[]; venue: string; year: number | null; doi: string; abstract: string; paperUrl: string; codeUrl: string }
+export type Paper = { id: string; title: string; titleZh?: string; authors: string[]; venue: string; year: number | null; doi: string; abstract: string; paperUrl: string; codeUrl: string }
 export type Person = { id: string; name: string; description?: string }
 export type ResearchProject = { id: string; title: string; kind: 'conference' | 'journal' | 'topic'; description?: string; deadline?: string; archived?: boolean; memberIds: string[]; paperSessions?: Record<string,string> }
 export type ResearchRecord = { id: string; paperId: string; scope: 'daily' | 'project'; projectId?: string; personId?: string; status: 'todo' | 'reading' | 'done'; tags: string[]; updatedAt?: string }
