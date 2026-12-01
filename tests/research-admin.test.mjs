@@ -89,7 +89,7 @@ test('localhost manager persists records, notes, backups and imports, rejecting 
   // Global batch imports can associate Sessions and assignments with the chosen project.
   const globalCsv=await post('/api/import',{
     projectId:'project-a',format:'csv',
-    content:'title,doi,session,personId\\nA Verified Test Paper,10.123/example,Session 6: PIM,person-a\\nNew Global Paper,10.567/c,Session 7: MoE,person-a\\n'
+    content:'title,doi,session,personId\nA Verified Test Paper,10.123/example,Session 6: PIM,person-a\nNew Global Paper,10.567/c,Session 7: MoE,person-a\n'
   });
   assert.equal(globalCsv.status,200);
   assert.equal(globalCsv.body.addedPapers,1);
@@ -113,7 +113,7 @@ test('localhost manager persists records, notes, backups and imports, rejecting 
   assert.equal(afterGlobal.projects[0].paperSessions['paper-a'],'Session 6: PIM');
   assert.equal(afterGlobal.papers.length,4);
   assert.equal(afterGlobal.records.filter(r=>r.scope==='project').length,4);
-  assert.equal((await post('/api/import',{format:'csv',content:'title,session\\nDiscard Me,Session 9\\n'})).status,400);
+  assert.equal((await post('/api/import',{format:'csv',content:'title,session\nDiscard Me,Session 9\n'})).status,400);
   assert.equal((await post('/api/import',{projectId:'project-a',format:'json',content:JSON.stringify(afterGlobal)})).status,400);
   const finalData=await (await fetch(base+'/api/data')).json();
   assert.deepEqual(finalData,afterGlobal); // Rejected imports never overwrite data.
