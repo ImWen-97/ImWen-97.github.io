@@ -44,7 +44,7 @@ export const template = {
 }
 
 export const seo = {
-	default_title: '郑景文 Jingwen Zheng | ArchEcho',
-	default_description: '郑景文的个人主页，记录计算机体系结构方向的文献调研、实验记录与科研思考。',
+	default_title: 'ArchEcho | 文章与文献调研',
+	default_description: 'ArchEcho：文章、文献阅读、实验记录与科研调研管理。',
 	default_image: '/social-preview.svg',
 }
