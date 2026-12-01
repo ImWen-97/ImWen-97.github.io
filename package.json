@@ -42,5 +42,10 @@
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.70.1"
   },
+  "overrides": {
+  "@tailwindcss/typography": {
+    "postcss-selector-parser": "^6.1.5"
+  }
+  },
   "license": "MIT"
 }
