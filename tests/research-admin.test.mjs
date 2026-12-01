@@ -72,6 +72,6 @@ test('localhost manager persists records, notes, backups and imports, rejecting 
   assert.equal(added.body.skipped,1);
   const exported=await (await fetch(base+'/api/export?format=json')).json();
   assert.equal(exported.papers.length,2);
-  const forbidden=await fetch(base+'/api/data',{headers:{Host:'malicious.example'}});
+  const forbidden=await fetch(base+'/api/data',{headers:{Origin:'http://malicious.example'}});
   assert.equal(forbidden.status,403);
 });
