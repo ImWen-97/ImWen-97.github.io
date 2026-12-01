@@ -82,3 +82,20 @@ test('CSV project import merges papers but isolates sessions, assignments, and e
     {title:'Existing Paper',doi:'10.1/a',session:'Session 2'}
   ]}),/Conflicting Sessions/);
 });
+
+test('optional Chinese titles survive CSV, BibTeX and project imports without changing English identity', () => {
+  const input='title,titleZh,doi,session\nEnglish Paper,中文论文标题,10.9876/title,Session 1\n';
+  const rows=parseCSV(input);
+  assert.equal(rows[0].titleZh,'中文论文标题');
+  const original={papers:[],people:[],projects:[{id:'p',title:'TestConf',kind:'conference',memberIds:[]}],records:[],stages:[]};
+  const imported=importProjectPapers(original,{projectId:'p',rows});
+  assert.equal(imported.data.papers[0].titleZh,'中文论文标题');
+  assert.deepEqual(validateData(imported.data),[]);
+  assert.match(toCSV(imported.data.papers),/titleZh/);
+  assert.match(toCSV(imported.data.papers),/中文论文标题/);
+  assert.match(toProjectCSV(imported.data,'p'),/中文论文标题/);
+  assert.equal(parseBibTeX('@article{a, title={English Paper}, titleZh={中文论文标题}}')[0].titleZh,'中文论文标题');
+  const invalid=structuredClone(imported.data);
+  invalid.papers[0].titleZh=42;
+  assert.match(validateData(invalid).join('; '),/Chinese title must be string/);
+});
