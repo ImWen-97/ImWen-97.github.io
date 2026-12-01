@@ -72,6 +72,20 @@ test('localhost manager persists records, notes, backups and imports, rejecting 
   assert.equal(added.body.skipped,1);
   const exported=await (await fetch(base+'/api/export?format=json')).json();
   assert.equal(exported.papers.length,2);
+  const withSession = structuredClone(data);
+  withSession.projects[0].paperSessions={'paper-a':'Session 4: Memory'};
+  assert.equal((await post('/api/save',withSession)).status,200);
+  const projectCsv=await (await fetch(base+'/api/export?format=project-csv&project=project-a')).text();
+  assert.match(projectCsv,/session,personId/);
+  const projectImport=await post('/api/import-project',{
+    projectId:'project-a',format:'csv',
+    content:'title,doi,session,personId,status,tags\nA Verified Test Paper,10.123/example,Session 4: Memory,person-a,reading,PIM\nAnother Paper,10.456/b,Session 5: Systems,person-a,todo,LLM\n'
+  });
+  assert.equal(projectImport.status,200);
+  assert.equal(projectImport.body.assigned,2);
+  const loaded=await (await fetch(base+'/api/data')).json();
+  assert.equal(loaded.projects[0].paperSessions['paper-a'],'Session 4: Memory');
+  assert.equal(loaded.records.filter(r=>r.scope==='project').length,2);
   const forbidden=await fetch(base+'/api/data',{headers:{Origin:'http://malicious.example'}});
   assert.equal(forbidden.status,403);
 });
