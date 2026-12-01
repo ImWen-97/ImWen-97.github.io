@@ -129,7 +129,7 @@ async function saveNote(){
   (type==='record'?notes.records:type==='stage'?notes.stages:notes.projects)[id]=content;
   message('Markdown 总结已写入磁盘文件。');$('noteEditor').hidden=true;
 }
-async function batch(projectId){
+async function batch(projectId=null){
   if(!data.papers.length){message('请先导入论文。',true);return;}
   const paperIds=prompt('输入论文 ID，多个用英文逗号分隔。留空表示本次取消。');
   if(!paperIds)return;
@@ -139,8 +139,8 @@ async function batch(projectId){
   const actualPeople=people.length?people:[''];
   const updated=structuredClone(data);let added=0;
   for(const paperId of papers)for(const personId of actualPeople){
-    if(updated.records.some(r=>r.paperId===paperId&&r.scope==='project'&&r.projectId===projectId&&(r.personId||'')===personId))continue;
-    updated.records.push({id:crypto.randomUUID(),paperId,scope:'project',projectId,...(personId?{personId}:{}),status:'todo',tags:[],updatedAt:new Date().toISOString()});added++;
+    if(updated.records.some(r=>r.paperId===paperId&&r.scope===(projectId?'project':'daily')&&(!projectId||r.projectId===projectId)&&(r.personId||'')===personId))continue;
+    updated.records.push({id:crypto.randomUUID(),paperId,scope:projectId?'project':'daily',...(projectId?{projectId}:{}),...(personId?{personId}:{}),status:'todo',tags:[],updatedAt:new Date().toISOString()});added++;
   }
   const errors=validateData(updated);if(errors.length)throw Error(errors.join('\n'));
   await api('/api/save',updated);data=updated;message('批量分配完成：新增 '+added+' 条记录。');render();
@@ -150,6 +150,22 @@ $('filter').addEventListener('input',render);$('add').onclick=()=>openEdit(null)
 $('cancel').onclick=()=>{$('editor').hidden=true};$('closeNote').onclick=()=>{$('noteEditor').hidden=true};
 $('save').onclick=()=>save().catch(e=>message(e.message,true));$('remove').onclick=()=>remove().catch(e=>message(e.message,true));
 $('saveNote').onclick=()=>saveNote().catch(e=>message(e.message,true));
+$('bulkDaily').onclick=()=>batch().catch(e=>message(e.message,true));
+$('mergeTags').onclick=async()=>{
+ try{
+   const before=prompt('要合并的旧标签名称（精确匹配）');if(before===null||!before.trim())return;
+   const after=prompt('合并到哪个标签？');if(after===null||!after.trim())return;
+   const updated=structuredClone(data);
+   const source=before.trim(),target=after.trim();
+   let affected=0;
+   for(const record of updated.records){
+     if(record.tags.includes(source)){record.tags=uniqueTags(record.tags.map(t=>t===source?target:t));affected++;}
+   }
+   if(!affected)throw Error('未找到该标签');
+   if(!confirm('将 '+affected+' 条记录中的「'+source+'」合并为「'+target+'」，确定保存？'))return;
+   await api('/api/save',updated);data=updated;render();message('标签合并完成，共修改 '+affected+' 条记录。');
+ }catch(e){message(e.message,true)}
+};
 $('validate').onclick=()=>{const errs=validateData(data);message(errs.length?errs.join('\n'):'数据引用与唯一性校验通过',!!errs.length)};
 $('import').onclick=async()=>{
   try{
