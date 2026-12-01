@@ -82,7 +82,7 @@ function openEdit(id){
 function saveEntry(){
   const original=editing?data[tab].find(x=>x.id===editing):null;
   const entry={...original,id:editing||crypto.randomUUID()};
-  for(const [key,_,kind] of fieldsFor(tab)){
+  for(const [key, ,kind] of fieldsFor(tab)){
     const ctrl=$('fields').querySelector('[data-field="'+key+'"]');
     if(kind==='members')entry[key]=[...ctrl.querySelectorAll('input:checked')].map(x=>x.value);
     else if(kind==='bool')entry[key]=ctrl.checked;

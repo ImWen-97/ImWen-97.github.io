@@ -1,10 +1,10 @@
 // Local-only ArchEcho research administration. Public GitHub Pages has no write endpoints.
 import http from 'node:http';
-import { readFile, writeFile, mkdir, rename, copyFile, readdir } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, rename, readdir } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { validateData, mergePapers, parseCSV, parseBibTeX, toCSV, toBibTeX, uniqueTags } from './research-core.mjs';
+import { validateData, mergePapers, parseCSV, parseBibTeX, toCSV, toBibTeX } from './research-core.mjs';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const dir = join(root,'src/data/research');
@@ -61,7 +61,7 @@ async function handle(req,res) {
   }
   if(req.method==='GET'&&url.pathname==='/api/export'){
     const format=url.searchParams.get('format')||'json',data=await read();
-    let body='',type='application/json',filename='research.json';
+    let body,type='application/json',filename='research.json';
     if(format==='json')body=JSON.stringify(data,null,2);
     else if(format==='csv'){body=toCSV(data.papers);type='text/csv; charset=utf-8';filename='papers.csv';}
     else if(format==='bib'){body=toBibTeX(data.papers);type='text/plain; charset=utf-8';filename='papers.bib';}
