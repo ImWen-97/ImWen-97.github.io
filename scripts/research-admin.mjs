@@ -10,6 +10,7 @@ const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const dir = join(root,'src/data/research');
 const noteDir = join(root,'src/content/ResearchNotes');
 const stageDir = join(root,'src/content/ResearchStages');
+const projectDir = join(root,'src/content/ResearchProjects');
 const backups = join(root,'.research-backups');
 const names = ['papers','people','projects','records','stages'];
 const port = Number(process.env.ARCHECHO_ADMIN_PORT || 4178);
@@ -19,7 +20,7 @@ const read = async () => Object.fromEntries(await Promise.all(names.map(async n 
 const json = (res,code,body) => { res.writeHead(code,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(body)); };
 const atomic = async(path, data) => { const temp=path+'.tmp-'+randomUUID();await writeFile(temp,data,{flag:'wx'});await rename(temp,path); };
 const validateId = id => typeof id === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(id);
-const safeNote = (type,id) => join(type==='record'?noteDir:stageDir,id+'.md');
+const safeNote = (type,id) => join(type==='record'?noteDir:type==='stage'?stageDir:projectDir,id+'.md');
 async function snapshot() {
   await mkdir(backups,{recursive:true});
   const file = join(backups,new Date().toISOString().replaceAll(':','-')+'-'+randomUUID().slice(0,8)+'.json');
@@ -49,12 +50,13 @@ async function handle(req,res) {
   if(!allowed.includes(req.headers.host||''))return json(res,403,{error:'Local host only'});
   if(req.headers.origin && !['http://127.0.0.1:'+port,'http://localhost:'+port,'http://[::1]:'+port].includes(req.headers.origin))return json(res,403,{error:'Origin denied'});
   if(req.method==='GET' && url.pathname==='/') {res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:"});return res.end(shell);}
+  if(req.method==='GET'&&url.pathname==='/research-core.mjs'){res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store'});return res.end(await readFile(join(root,'scripts/research-core.mjs'),'utf8'));}
   if(req.method==='GET'&&url.pathname==='/admin.js'){res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store'});return res.end(await readFile(join(root,'scripts/research-admin-client.mjs'),'utf8'));}
   if(req.method==='GET'&&url.pathname==='/api/data')return json(res,200,await read());
   if(req.method==='GET'&&url.pathname==='/api/backup')return json(res,200,{data:await read(),exportedAt:new Date().toISOString()});
   if(req.method==='GET'&&url.pathname==='/api/notes'){
-    const output={records:{},stages:{}};
-    for(const [kind,location] of [['records',noteDir],['stages',stageDir]]) for(const file of await readdir(location)){if(file.endsWith('.md'))output[kind][file.slice(0,-3)]=await readFile(join(location,file),'utf8');}
+    const output={records:{},stages:{},projects:{}};
+    for(const [kind,location] of [['records',noteDir],['stages',stageDir],['projects',projectDir]]) for(const file of await readdir(location)){if(file.endsWith('.md'))output[kind][file.slice(0,-3)]=await readFile(join(location,file),'utf8');}
     return json(res,200,output);
   }
   if(req.method==='GET'&&url.pathname==='/api/export'){
@@ -87,12 +89,18 @@ async function handle(req,res) {
   }
   if(url.pathname==='/api/note'){
     const {type,id,content}=input;
-    if(!['record','stage'].includes(type)||!validateId(id)||typeof content!=='string'||content.length>2_000_000)return json(res,400,{error:'Invalid note'});
+    if(!['record','stage','project'].includes(type)||!validateId(id)||typeof content!=='string'||content.length>2_000_000)return json(res,400,{error:'Invalid note'});
     const data=await read();
-    if(!(type==='record'?data.records:data.stages).some(x=>x.id===id))return json(res,400,{error:'Unknown record/stage'});
+    if(!(type==='record'?data.records:type==='stage'?data.stages:data.projects).some(x=>x.id===id))return json(res,400,{error:'Unknown record/stage'});
     await snapshot();
     const path=safeNote(type,id);
-    await mkdir(type==='record'?noteDir:stageDir,{recursive:true});
+    // Protect existing note contents before replacement.
+    try {
+      const previous=await readFile(path,'utf8');
+      await mkdir(backups,{recursive:true});
+      await writeFile(join(backups,new Date().toISOString().replaceAll(':','-')+'-'+id+'-'+randomUUID().slice(0,8)+'.md'),previous);
+    } catch(e) { if(e.code!=='ENOENT') throw e; }
+    await mkdir(type==='record'?noteDir:type==='stage'?stageDir:projectDir,{recursive:true});
     await atomic(path,content);
     return json(res,200,{ok:true});
   }

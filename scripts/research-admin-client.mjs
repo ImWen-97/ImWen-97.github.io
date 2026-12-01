@@ -38,6 +38,7 @@ function render(){
       const note=document.createElement('button');note.textContent='Markdown 总结';note.onclick=()=>openNote(item.id,tab==='records'?'record':'stage');actions.append(note);
     }
     if(tab==='projects'){
+      const summary=document.createElement('button');summary.textContent='综合总结';summary.onclick=()=>openNote(item.id,'project');actions.append(summary);
       const assign=document.createElement('button');assign.textContent='批量分配';assign.onclick=()=>batch(item.id);actions.append(assign);
     }
     row.append(summary,actions);$('items').append(row);
@@ -117,15 +118,15 @@ async function remove(){
 }
 function openNote(id,type){
   editing=id;$('noteEditor').hidden=false;$('editor').hidden=true;
-  $('noteHeading').textContent=(type==='record'?'论文调研总结':'专项阶段总结')+' · '+id;
+  $('noteHeading').textContent=(type==='record'?'论文调研总结':type==='stage'?'专项阶段总结':'专项综合总结')+' · '+id;
   $('noteEditor').dataset.kind=type;
-  $('noteContent').value=(type==='record'?notes.records:notes.stages)[id]||'## 核心问题\n\n## 核心洞察\n\n## 解决方法\n\n## 实验结论\n\n## 研究局限\n\n## 研究启发\n\n';
+  $('noteContent').value=(type==='record'?notes.records:type==='stage'?notes.stages:notes.projects)[id]||'## 核心问题\n\n## 核心洞察\n\n## 解决方法\n\n## 实验结论\n\n## 研究局限\n\n## 研究启发\n\n';
   $('noteEditor').scrollIntoView({behavior:'smooth'});
 }
 async function saveNote(){
   const type=$('noteEditor').dataset.kind,id=editing,content=$('noteContent').value;
   await api('/api/note',{type,id,content});
-  (type==='record'?notes.records:notes.stages)[id]=content;
+  (type==='record'?notes.records:type==='stage'?notes.stages:notes.projects)[id]=content;
   message('Markdown 总结已写入磁盘文件。');$('noteEditor').hidden=true;
 }
 async function batch(projectId){

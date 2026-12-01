@@ -2,13 +2,17 @@
 import Layout from '@/layouts/Layout.astro'
 import ResearchTable from '@/components/research/ResearchTable.astro'
 import { projects, records, personById, progress, stages } from '@/lib/research'
+import { getCollection, render } from 'astro:content'
 export function getStaticPaths(){return projects.map(project=>({params:{id:project.id},props:{project}}))}
 const {project}=Astro.props
 const items=records.filter(r=>r.scope==='project'&&r.projectId===project.id)
 const stat=progress(items)
+const summary=(await getCollection('researchProjects')).find(x=>x.id===project.id)
+const renderedSummary=summary?await render(summary):null
 ---
 <Layout title={project.title+' | ArchEcho'}><section class="page-head"><a class="link-arrow" href="/research/">← 文献调研</a><h1 class="section-title mt-6">{project.title}</h1><p class="section-desc mt-3">{project.description||''} {project.deadline&&' · 截止 '+project.deadline} {project.archived&&' · 已归档'}</p><p>完成 {stat.done}/{stat.total} · {stat.percent}%</p><progress class="research-progress" value={stat.done} max={stat.total||1}></progress></section>
 <section class="research-section"><h2>人员进度</h2>{project.memberIds.map(id=>{const assigned=items.filter(r=>r.personId===id);return <a class="research-list-link" href={'/research/people/'+id+'/'}>{personById.get(id)?.name||id}<span>{assigned.filter(r=>r.status==='done').length}/{assigned.length}</span></a>})}</section>
 <section class="research-section"><h2>论文清单</h2><ResearchTable items={items}/></section>
+<section class="research-section"><h2>专项综合总结</h2><div class="prose max-w-none">{renderedSummary?<renderedSummary.Content/>:<p>暂无综合总结。</p>}</div></section>
 {stages.filter(s=>s.projectId===project.id).length>0&&<section class="research-section"><h2>阶段总结</h2>{stages.filter(s=>s.projectId===project.id).map(s=><a class="research-list-link" href={'/research/stages/'+s.id+'/'}>{personById.get(s.personId)?.name||s.personId}</a>)}</section>}
 </Layout>
