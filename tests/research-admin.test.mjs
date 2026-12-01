@@ -33,7 +33,7 @@ test('localhost manager persists records, notes, backups and imports, rejecting 
   const base='http://127.0.0.1:'+port;
   let healthy=false;
   for(let i=0;i<40;i++){
-    try{const response=await fetch(base+'/api/data');if(response.ok){healthy=true;break;}}catch{}
+    try{const response=await fetch(base+'/api/data');if(response.ok){healthy=true;break;}}catch{ /* server startup polling */ }
     await new Promise(resolve=>setTimeout(resolve,100));
   }
   assert.equal(healthy,true,'admin failed to start: '+output);
